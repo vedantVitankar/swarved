@@ -8,6 +8,7 @@ import '../../theme/shape.dart';
 import '../../theme/swar_glyphs.dart';
 import '../../theme/typography.dart';
 import '../../widgets/import_playlist_dialog.dart';
+import '../../widgets/import_spotify_dialog.dart';
 import '../../widgets/playlist_name_dialog.dart';
 import '../../widgets/playlist_row.dart';
 import '../../widgets/swar_icon.dart';
@@ -47,6 +48,20 @@ class LibraryPlaylists extends StatelessWidget {
     PlaylistScreen.open(context, created.id);
   }
 
+  /// Asks for a Spotify playlist link, finds its songs on YouTube Music, then
+  /// makes a playlist of the ones found and opens it.
+  static Future<void> _importSpotify(BuildContext context) async {
+    final service = context.read<PlaylistService>();
+    final choice = await showImportSpotifyDialog(context);
+    if (choice == null) return;
+    final created = service.createWith(
+      choice.name,
+      [for (final song in choice.songs) song.toTrack()],
+    );
+    if (created == null || !context.mounted) return;
+    PlaylistScreen.open(context, created.id);
+  }
+
   @override
   Widget build(BuildContext context) {
     final playlists = context.watch<PlaylistService>().playlists;
@@ -64,6 +79,11 @@ class LibraryPlaylists extends StatelessWidget {
           glyph: SwarGlyph.download,
           label: Labels.importFromYoutube,
           onTap: () => _import(context),
+        ),
+        _ActionRow(
+          glyph: SwarGlyph.download,
+          label: Labels.importFromSpotify,
+          onTap: () => _importSpotify(context),
         ),
         for (final playlist in playlists)
           PlaylistRow(

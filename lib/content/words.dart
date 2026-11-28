@@ -184,6 +184,26 @@ class Words {
       "Couldn't reach the server. Try again in a moment.";
   static const importUnauthorized = "The server didn't accept the app's key.";
   static const importFailed = 'Something went wrong reading that playlist.';
+
+  // Importing a Spotify playlist.
+  static String spotifyMatching(int done, int total) =>
+      'Finding songs... $done of $total';
+  static String spotifyFound(int found, int total) =>
+      'Found $found of $total songs';
+  static const spotifyNotFound = "These weren't found and are left out:";
+  static String spotifyMore(int count) => 'and $count more';
+  static const spotifyTruncated =
+      'Spotify only shares the first 100 songs of a playlist.';
+  static const spotifyBadLink =
+      "That doesn't look like a Spotify playlist link.";
+  static const spotifyShortLink =
+      'That is a short Spotify link. Open the playlist, choose Share, '
+      'then Copy link, and paste that one.';
+  static const spotifyUnavailable =
+      'That playlist is private, empty or not there. '
+      'Public playlists can be imported.';
+  static const spotifyNothingFound =
+      'None of those songs could be found on YouTube Music.';
   static String songTakenOut(String playlist) => 'Taken out of $playlist.';
 
   // Search.

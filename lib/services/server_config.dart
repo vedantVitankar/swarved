@@ -72,6 +72,16 @@ class ServerConfig {
     );
   }
 
+  /// Where the server is asked to read a Spotify playlist, to import it.
+  Uri spotifyPlaylistUri(String link) {
+    return Uri.parse('$baseUrl/api/spotify-playlist').replace(
+      queryParameters: {'url': link},
+    );
+  }
+
+  /// Where the server is asked to find Spotify songs on YouTube Music.
+  Uri spotifyMatchUri() => Uri.parse('$baseUrl/api/spotify-match');
+
   /// Where the server is asked to read a YouTube playlist, to import it.
   Uri playlistImportUri(String link) {
     return Uri.parse('$baseUrl/api/yt-playlist').replace(

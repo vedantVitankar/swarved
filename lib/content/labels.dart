@@ -107,6 +107,9 @@ class Labels {
   static const importPaste = 'Paste';
   static const importRead = 'Read playlist';
   static const importDefaultName = 'YouTube playlist';
+  static const importFromSpotify = 'Import from Spotify';
+  static const importSpotifyHint = 'Paste a Spotify playlist link';
+  static const importSpotifyDefaultName = 'Spotify playlist';
   static const done = 'Done';
   static const cancel = 'Cancel';
   static const newBadge = 'New';

@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../models/playlist_import.dart';
 import '../models/prefetch_mode.dart';
+import '../models/spotify_import.dart';
 import '../models/youtube_result.dart';
 import 'secure_token_store.dart';
 import 'server_config.dart';
@@ -48,6 +49,9 @@ class ServerApi {
 
   /// The server gives up on reading a playlist after 30 seconds.
   static const _importTimeout = Duration(seconds: 40);
+
+  /// A group of songs is searched side by side, usually in a few seconds.
+  static const _matchTimeout = Duration(seconds: 60);
 
   /// The server only queues the work and answers straight away.
   static const _prefetchTimeout = Duration(seconds: 5);
@@ -99,6 +103,36 @@ class ServerApi {
     );
   }
 
+  /// Asks the server to read the public Spotify playlist at [link]. Nothing
+  /// is changed on Spotify. A link that can't be imported comes back as a
+  /// [ServerOk] holding the reason.
+  Future<ServerResult<SpotifyPlaylistAnswer>> readSpotifyPlaylist(
+    String link,
+  ) {
+    return _requestJson<SpotifyPlaylistAnswer>(
+      _config.spotifyPlaylistUri(link),
+      timeout: _importTimeout,
+      parse: SpotifyPlaylistAnswer.parse,
+    );
+  }
+
+  /// Asks the server to find each of [songs] on YouTube Music. The answer has
+  /// one entry per song, in the same order. Send a few at a time.
+  Future<ServerResult<List<SpotifyMatch>>> matchSpotifySongs(
+    List<SpotifySong> songs,
+  ) {
+    return _requestJson<List<SpotifyMatch>>(
+      _config.spotifyMatchUri(),
+      method: 'POST',
+      body: jsonEncode({
+        'songs': [for (final song in songs) song.toJson()],
+      }),
+      timeout: _matchTimeout,
+      parse: (body) =>
+          SpotifyMatch.parseList(body, expected: songs.length),
+    );
+  }
+
   /// Asks the server to get songs ready before they are played. Returns the
   /// ids the server actually queued: songs it already has, or is already
   /// working on, are left out.
@@ -138,6 +172,7 @@ class ServerApi {
   Future<ServerResult<T>> _requestJson<T>(
     Uri uri, {
     String method = 'GET',
+    String? body,
     required Duration timeout,
     required T Function(Object? body) parse,
     Future<void>? abortTrigger,
@@ -160,6 +195,10 @@ class ServerApi {
         uri,
         abortTrigger: abortTrigger,
       )..headers['X-Token'] = token;
+      if (body != null) {
+        request.headers['Content-Type'] = 'application/json; charset=utf-8';
+        request.body = body;
+      }
 
       final response = await _client
           .send(request)
