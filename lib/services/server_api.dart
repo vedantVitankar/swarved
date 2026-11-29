@@ -103,6 +103,19 @@ class ServerApi {
     );
   }
 
+  /// Asks the server for songs like the YouTube songs [videoIds] (up to
+  /// six), from YouTube Music's radio. Best first, the seeds left out.
+  Future<ServerResult<List<YoutubeResult>>> radio(
+    List<String> videoIds, {
+    int limit = 40,
+  }) {
+    return _requestJson<List<YoutubeResult>>(
+      _config.radioUri(videoIds, limit: limit),
+      timeout: _searchTimeout,
+      parse: YoutubeResult.parseList,
+    );
+  }
+
   /// Asks the server to read the public Spotify playlist at [link]. Nothing
   /// is changed on Spotify. A link that can't be imported comes back as a
   /// [ServerOk] holding the reason.

@@ -15,6 +15,7 @@ import '../widgets/track_save_button.dart';
 import '../widgets/play_pause_button.dart';
 import '../widgets/playback_mode_buttons.dart';
 import '../widgets/seek_bar.dart';
+import '../widgets/start_radio_button.dart';
 import '../widgets/swar_icon.dart';
 import '../widgets/track_artwork.dart';
 import '../widgets/track_note_card.dart';
@@ -194,6 +195,8 @@ class NowPlayingScreen extends StatelessWidget {
                                 const RepeatButton(),
                               ],
                             ),
+                            // Songs like this one, for a YouTube song.
+                            if (!interlude) StartRadioButton(track: track),
                             // His handwritten note for this song, if any.
                             if (!interlude) TrackNoteCard(track: track),
                             const SizedBox(height: 16),

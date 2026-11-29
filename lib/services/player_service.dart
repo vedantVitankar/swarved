@@ -10,15 +10,18 @@ import '../models/play_source.dart';
 import '../models/playback_problem.dart';
 import '../models/saved_queue.dart';
 import '../models/track.dart';
+import '../utils/autoplay.dart';
 import '../utils/played_point.dart';
 import '../utils/stall_detector.dart';
 import '../utils/queue_order.dart';
 import '../utils/queue_sync.dart';
 import '../utils/skip_count.dart';
 import '../utils/volume_level.dart';
+import 'autoplay_service.dart';
 import 'clip_engine.dart';
 import 'stats_service.dart';
 import 'queue_prefetcher.dart';
+import 'radio_service.dart';
 import 'stream_endpoint.dart';
 import 'voice_service.dart';
 
@@ -95,6 +98,13 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
   /// Says whether one of his recordings plays between two songs. Optional.
   final VoiceInterludeService? _voices;
 
+  /// Keeps the music going with songs like hers when the queue ends, and
+  /// starts a radio from one song. Both optional: without them the queue
+  /// simply ends, as it always did.
+  final AutoplayService? _autoplay;
+  final RadioService? _radio;
+  bool _radioBusy = false;
+
   /// True while a recording of his plays between two songs. [current] is
   /// already the song that follows it.
   bool _interlude = false;
@@ -168,8 +178,12 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
     this._streams, {
     QueuePrefetcher? prefetcher,
     VoiceInterludeService? voices,
+    AutoplayService? autoplay,
+    RadioService? radio,
   })  : _prefetcher = prefetcher,
-        _voices = voices {
+        _voices = voices,
+        _autoplay = autoplay,
+        _radio = radio {
     _player.playerStateStream.listen((_) {
       notifyListeners();
       if (_clipOpen) _emitClip();
@@ -279,7 +293,16 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
 
   /// Whether a next / previous song exists right now (it depends on
   /// shuffle and repeat), for the swipe and the skip buttons.
-  bool get canGoNext => _interlude || _order.hasNext;
+  bool get canGoNext => _interlude || _order.hasNext || _canAutoplay;
+
+  /// At the end of the queue, Next can still start songs like hers.
+  bool get _canAutoplay =>
+      (_autoplay?.enabled ?? false) &&
+      _radio != null &&
+      _order.repeat == QueueRepeat.off &&
+      _isListening &&
+      _queue.any((track) => !track.isLocal);
+
   bool get canGoPrevious => _order.hasPrevious;
 
   /// Where the queue now playing came from, or null when it has no name.
@@ -565,7 +588,14 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
     final listening = _isListening;
     final leaving = current?.id;
     final index = _order.advance();
-    if (index == null) return;
+    if (index == null) {
+      // The last song, repeat off: Next starts songs like hers, when
+      // autoplay is on. The song keeps playing until they are ready.
+      if (listening && _order.repeat == QueueRepeat.off) {
+        await _autoplayAfterEnd(_loadSerial, skipped: true);
+      }
+      return;
+    }
     final counts = skipCounts(
       listening: listening,
       playingId: leaving,
@@ -650,8 +680,12 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
   Future<void> _advanceAfterCompletion() async {
     final serial = _loadSerial;
     final index = _order.onSongEnded();
-    // Nothing after the last song (and no repeat): playback simply stops.
-    if (index == null) return;
+    // Nothing after the last song (and no repeat): with autoplay on, songs
+    // like hers follow. Otherwise playback simply stops.
+    if (index == null) {
+      await _autoplayAfterEnd(serial);
+      return;
+    }
 
     // One of his recordings may come between the two songs. Never when the
     // same song is looping.
@@ -660,6 +694,82 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
       serial,
       voiceAllowed: _order.repeat != QueueRepeat.one,
     );
+  }
+
+  /// The queue has played out, or Next was pressed on its last song
+  /// ([skipped]). Asks for songs like the ones heard and carries on with them,
+  /// as a new queue named "Autoplay". Does nothing when autoplay is off,
+  /// nothing similar is found, or she chooses something else while it is
+  /// asked.
+  Future<void> _autoplayAfterEnd(int serial, {bool skipped = false}) async {
+    final autoplay = _autoplay;
+    final radio = _radio;
+    if (autoplay == null || radio == null || !autoplay.enabled) return;
+    if (_radioBusy) return;
+    final seeds = autoplaySeeds(queue: _queue, current: current);
+    if (seeds.isEmpty) return;
+
+    _radioBusy = true;
+    try {
+      final found = await radio.similarTo(seeds, limit: autoplayAsk);
+      if (found == null || serial != _loadSerial) return;
+      final fresh = freshRadioTracks(
+        found,
+        known: [for (final track in _queue) track.id],
+      );
+      if (fresh.length < autoplayMinSongs) return;
+
+      // Next was pressed: the song she leaves is logged by how far it got.
+      if (skipped) _logCurrentListen(completedNaturally: false);
+      _queue = fresh;
+      _queueVersion++;
+      _queueEdits++;
+      _restoredAt = null;
+      _source = const PlaySource(Words.autoplaySource);
+      _order.start(length: fresh.length, startIndex: 0);
+      _currentIndex = _order.currentIndex ?? 0;
+      await _continueTo(
+        _currentIndex,
+        skipped ? ++_loadSerial : serial,
+        voiceAllowed: true,
+      );
+    } finally {
+      _radioBusy = false;
+    }
+  }
+
+  /// Plays songs like [seed]: the song first, then what YouTube Music's radio
+  /// plays after it. Only a YouTube song can start one.
+  Future<RadioStart> startRadio(Track seed) async {
+    final radio = _radio;
+    if (radio == null || _radioBusy) return RadioStart.couldNotAsk;
+    _radioBusy = true;
+    try {
+      final found = await radio.similarTo([seed], limit: autoplayAsk);
+      if (found == null) return RadioStart.couldNotAsk;
+      final fresh = freshRadioTracks(found, known: [seed.id]);
+      if (fresh.isEmpty) return RadioStart.noneFound;
+
+      final queue = [seed, ...fresh];
+      final source = PlaySource(Words.radioSource(seed.title));
+      if (current?.id == seed.id && _isListening) {
+        // The song she is hearing carries on without a break: only what
+        // comes after it changes.
+        _queue = queue;
+        _queueVersion++;
+        _queueEdits++;
+        _source = source;
+        _order.start(length: queue.length, startIndex: 0);
+        _currentIndex = _order.currentIndex ?? 0;
+        notifyListeners();
+        _schedulePrefetch();
+        return RadioStart.started;
+      }
+      await playQueue(queue, source: source);
+      return RadioStart.started;
+    } finally {
+      _radioBusy = false;
+    }
   }
 
   /// The song at [index] is next. Counts the song that just ended or was

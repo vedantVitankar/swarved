@@ -72,6 +72,13 @@ class ServerConfig {
     );
   }
 
+  /// Where the server is asked for songs like the YouTube songs [ids].
+  Uri radioUri(List<String> ids, {int limit = 40}) {
+    return Uri.parse('$baseUrl/api/radio').replace(
+      queryParameters: {'ids': ids.join(','), 'limit': '$limit'},
+    );
+  }
+
   /// Where the server is asked to read a Spotify playlist, to import it.
   Uri spotifyPlaylistUri(String link) {
     return Uri.parse('$baseUrl/api/spotify-playlist').replace(

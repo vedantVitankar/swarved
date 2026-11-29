@@ -6,10 +6,12 @@ import 'package:provider/provider.dart';
 import 'root_shell.dart';
 import 'screens/welcome/welcome_gate.dart';
 import 'services/library_service.dart';
+import 'services/autoplay_service.dart';
 import 'services/playlist_queue_follower.dart';
 import 'services/playlist_service.dart';
 import 'services/player_media_session.dart';
 import 'services/player_service.dart';
+import 'services/radio_service.dart';
 import 'services/playback_keeper.dart';
 import 'services/saved_queue_store.dart';
 import 'services/search_history_service.dart';
@@ -93,11 +95,20 @@ class SwarVedApp extends StatelessWidget {
         ChangeNotifierProvider.value(value: libraryService),
         ChangeNotifierProvider(
           create: (_) {
+            final autoplay = AutoplayService(store: SharedPrefsAutoplayStore());
+            unawaited(autoplay.load());
+            return autoplay;
+          },
+        ),
+        ChangeNotifierProvider(
+          create: (context) {
             final player = PlayerService(
               statsService,
               streamEndpoint,
               prefetcher: QueuePrefetcher(api: serverApi),
               voices: voiceService,
+              autoplay: context.read<AutoplayService>(),
+              radio: RadioService(api: serverApi),
             );
             systemControls?.attach(PlayerMediaSession(player));
             // Put back what was playing last time (paused), and keep it saved.

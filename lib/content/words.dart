@@ -185,6 +185,12 @@ class Words {
   static const importUnauthorized = "The server didn't accept the app's key.";
   static const importFailed = 'Something went wrong reading that playlist.';
 
+  // Autoplay and radio.
+  static const autoplaySource = 'Autoplay';
+  static String radioSource(String song) => '$song radio';
+  static const radioNone = 'No songs like this one were found.';
+  static const radioFailed = "Couldn't start the radio. Try again in a moment.";
+
   // Importing a Spotify playlist.
   static String spotifyMatching(int done, int total) =>
       'Finding songs... $done of $total';

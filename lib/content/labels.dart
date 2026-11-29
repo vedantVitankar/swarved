@@ -108,6 +108,10 @@ class Labels {
   static const importRead = 'Read playlist';
   static const importDefaultName = 'YouTube playlist';
   static const importFromSpotify = 'Import from Spotify';
+  static const startRadio = 'Start radio';
+  static const autoplayTitle = 'Autoplay';
+  static const autoplayHelp =
+      'When your songs run out, keep playing songs like them.';
   static const importSpotifyHint = 'Paste a Spotify playlist link';
   static const importSpotifyDefaultName = 'Spotify playlist';
   static const done = 'Done';
