@@ -23,6 +23,7 @@ import 'services/system_media_controls.dart';
 import 'services/server_api.dart';
 import 'services/server_config.dart';
 import 'theme/app_theme.dart';
+import 'widgets/autoplay_notice_host.dart';
 import 'widgets/text_scale_scope.dart';
 import 'services/connection_service.dart';
 import 'services/stream_endpoint.dart';
@@ -178,7 +179,9 @@ class SwarVedApp extends StatelessWidget {
         title: 'SwarVed',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.dark,
-        builder: (context, child) => TextScaleScope(child: child!),
+        builder: (context, child) => TextScaleScope(
+          child: AutoplayNoticeHost(child: child!),
+        ),
         home: const WelcomeGate(child: RootShell()),
       ),
     );

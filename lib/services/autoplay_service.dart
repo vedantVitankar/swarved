@@ -1,6 +1,16 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// What the player tells the screen about autoplay, so a pop-up can say so.
+enum AutoplayNotice {
+  /// The queue ended (or Next was pressed on its last song) and songs like
+  /// hers are being looked for.
+  starting,
+
+  /// None could be found.
+  failed,
+}
+
 /// Where the autoplay switch is kept.
 abstract interface class AutoplayStore {
   /// The saved choice, or null when she never made one.

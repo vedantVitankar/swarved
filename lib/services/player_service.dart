@@ -105,6 +105,11 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
   final RadioService? _radio;
   bool _radioBusy = false;
 
+  /// Autoplay starting or failing, for a pop-up. The player has no screen of
+  /// its own, so whoever shows it listens here.
+  final _autoplayNotices = StreamController<AutoplayNotice>.broadcast();
+  Stream<AutoplayNotice> get autoplayNotices => _autoplayNotices.stream;
+
   /// True while a recording of his plays between two songs. [current] is
   /// already the song that follows it.
   bool _interlude = false;
@@ -710,14 +715,20 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
     if (seeds.isEmpty) return;
 
     _radioBusy = true;
+    _autoplayNotices.add(AutoplayNotice.starting);
     try {
       final found = await radio.similarTo(seeds, limit: autoplayAsk);
-      if (found == null || serial != _loadSerial) return;
-      final fresh = freshRadioTracks(
-        found,
-        known: [for (final track in _queue) track.id],
-      );
-      if (fresh.length < autoplayMinSongs) return;
+      if (serial != _loadSerial) return; // she chose something else meanwhile
+      final fresh = found == null
+          ? const <Track>[]
+          : freshRadioTracks(
+              found,
+              known: [for (final track in _queue) track.id],
+            );
+      if (fresh.length < autoplayMinSongs) {
+        _autoplayNotices.add(AutoplayNotice.failed);
+        return;
+      }
 
       // Next was pressed: the song she leaves is logged by how far it got.
       if (skipped) _logCurrentListen(completedNaturally: false);
@@ -1200,6 +1211,7 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
     _retryTimer?.cancel();
     _prefetcher?.dispose();
     unawaited(_clipEvents.close());
+    unawaited(_autoplayNotices.close());
     // App closing mid-track is the same as a manual skip — same rules.
     _logCurrentListen(completedNaturally: false);
     _player.dispose();

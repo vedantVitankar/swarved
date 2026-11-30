@@ -187,6 +187,8 @@ class Words {
 
   // Autoplay and radio.
   static const autoplaySource = 'Autoplay';
+  static const autoplayStarting = 'Autoplay is starting';
+  static const autoplayFailed = "Couldn't start autoplay.";
   static String radioSource(String song) => '$song radio';
   static const radioNone = 'No songs like this one were found.';
   static const radioFailed = "Couldn't start the radio. Try again in a moment.";
