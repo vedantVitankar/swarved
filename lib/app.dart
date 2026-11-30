@@ -139,6 +139,7 @@ class SwarVedApp extends StatelessWidget {
         ChangeNotifierProvider.value(value: mediaCache),
         Provider.value(value: serverConfig),
         Provider.value(value: serverApi),
+        Provider(create: (_) => RadioService(api: serverApi)),
         ChangeNotifierProvider.value(value: connectionService),
         ChangeNotifierProvider.value(value: updateService),
         ChangeNotifierProvider.value(value: letterService),

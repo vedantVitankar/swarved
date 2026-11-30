@@ -20,6 +20,7 @@ import '../../widgets/swar_icon.dart';
 import 'playlist_download.dart';
 import 'playlist_header.dart';
 import 'playlist_menu.dart';
+import 'playlist_suggestions.dart';
 
 /// One playlist's page: its songs in order, Play and Shuffle, and for her own
 /// playlists (and Liked songs) holding a song to move it and swiping it away
@@ -177,6 +178,14 @@ class _PlaylistBody extends StatelessWidget {
         return ReorderableListView.builder(
           padding: const EdgeInsets.only(bottom: 24),
           header: header,
+          // Songs like these, for her own playlists that have a YouTube song.
+          footer: playlist.kind == PlaylistKind.user &&
+                  youtubeSongsOf(playlist).isNotEmpty
+              ? PlaylistSuggestions(
+                  key: ValueKey('suggestions:${playlist.id}'),
+                  playlist: playlist,
+                )
+              : null,
           itemCount: lines.length,
           // Hold a row to drag it, on touch screens and with a mouse alike.
           buildDefaultDragHandles: false,
