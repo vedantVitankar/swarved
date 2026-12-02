@@ -109,6 +109,9 @@ class Labels {
   static const importDefaultName = 'YouTube playlist';
   static const importFromSpotify = 'Import from Spotify';
   static const startRadio = 'Start radio';
+  static const dailyMixes = 'Daily mixes';
+  static const refreshMixes = 'Refresh';
+  static const saveMixAsPlaylist = 'Save as playlist';
   static const suggestionsRefresh = 'Refresh';
   static const suggestionAdd = 'Add to this playlist';
   static const autoplayTitle = 'Autoplay';

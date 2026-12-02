@@ -185,6 +185,11 @@ class Words {
   static const importUnauthorized = "The server didn't accept the app's key.";
   static const importFailed = 'Something went wrong reading that playlist.';
 
+  // Daily mixes.
+  static const mixesMaking = 'Making your mixes...';
+  static const mixGone = "That mix isn't here any more. Today's are on Home.";
+  static String mixSaved(String playlist) => 'Saved as $playlist.';
+
   // Suggested songs under a playlist.
   static const suggestedHeader = 'Suggested songs';
   static const suggestedFinding = 'Finding songs like these...';

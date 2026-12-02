@@ -22,6 +22,7 @@ import 'clip_engine.dart';
 import 'stats_service.dart';
 import 'queue_prefetcher.dart';
 import 'radio_service.dart';
+import 'skip_log_service.dart';
 import 'stream_endpoint.dart';
 import 'voice_service.dart';
 
@@ -39,6 +40,11 @@ const _kVolumeKey = 'player_volume_v1';
 /// _logCurrentListen below) — a 10-second jingle that plays to the end
 /// should still count, even though it's under 30 seconds.
 const _kMinPartialListenThreshold = Duration(seconds: 30);
+
+/// Moving on from a song sooner than this is too quick to say anything (a
+/// misclick, or a song that never started). From here up to the threshold
+/// above, it is an early skip.
+const _kMinSkipHeard = Duration(seconds: 2);
 
 /// How long the player gets to open a stream the server has already vouched
 /// for, before the song is given up on.
@@ -104,6 +110,10 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
   final AutoplayService? _autoplay;
   final RadioService? _radio;
   bool _radioBusy = false;
+
+  /// Remembers the songs she moves on from within seconds, so a song she
+  /// keeps skipping is left out of autoplay and her mixes. Optional.
+  final SkipLogService? _skips;
 
   /// Autoplay starting or failing, for a pop-up. The player has no screen of
   /// its own, so whoever shows it listens here.
@@ -185,10 +195,12 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
     VoiceInterludeService? voices,
     AutoplayService? autoplay,
     RadioService? radio,
+    SkipLogService? skips,
   })  : _prefetcher = prefetcher,
         _voices = voices,
         _autoplay = autoplay,
-        _radio = radio {
+        _radio = radio,
+        _skips = skips {
     _player.playerStateStream.listen((_) {
       notifyListeners();
       if (_clipOpen) _emitClip();
@@ -322,6 +334,8 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
     // Worked out before the queue is replaced: was she listening to a song?
     final listening = _isListening;
     final leaving = current?.id;
+    final leavingTrack = current;
+    final heard = _player.position;
     _logCurrentListen(completedNaturally: false);
     _queue = tracks;
     _queueVersion++;
@@ -336,11 +350,22 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
       playingId: leaving,
       chosenId: current?.id,
     );
+    if (counts) _noteEarlySkip(leavingTrack, heard);
     if (counts) {
       await _continueTo(_currentIndex, ++_loadSerial, voiceAllowed: true);
     } else {
       await _loadAndPlay();
     }
+  }
+
+  /// She moved on from [track] after [heard]. Within seconds of starting it
+  /// counts as an early skip ("less like this"), for YouTube songs.
+  void _noteEarlySkip(Track? track, Duration heard) {
+    final skips = _skips;
+    if (skips == null || track == null) return;
+    if (track.isLocal || track.isLetterRecording) return;
+    if (heard < _kMinSkipHeard || heard >= _kMinPartialListenThreshold) return;
+    skips.record(track.id);
   }
 
   /// A song of hers is loaded and playing or paused, not a recording, not a
@@ -592,6 +617,8 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
     }
     final listening = _isListening;
     final leaving = current?.id;
+    final leavingTrack = current;
+    final heard = _player.position;
     final index = _order.advance();
     if (index == null) {
       // The last song, repeat off: Next starts songs like hers, when
@@ -606,6 +633,7 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
       playingId: leaving,
       chosenId: index < _queue.length ? _queue[index].id : null,
     );
+    if (counts) _noteEarlySkip(leavingTrack, heard);
     _logCurrentListen(completedNaturally: false);
     if (!counts) {
       await _switchTo(index);
@@ -723,7 +751,11 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
           ? const <Track>[]
           : freshRadioTracks(
               found,
-              known: [for (final track in _queue) track.id],
+              known: [
+                for (final track in _queue) track.id,
+                // Songs she keeps skipping don't come back.
+                ...?_skips?.heavilySkipped(),
+              ],
             );
       if (fresh.length < autoplayMinSongs) {
         _autoplayNotices.add(AutoplayNotice.failed);
@@ -731,7 +763,10 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
       }
 
       // Next was pressed: the song she leaves is logged by how far it got.
-      if (skipped) _logCurrentListen(completedNaturally: false);
+      if (skipped) {
+        _noteEarlySkip(current, _player.position);
+        _logCurrentListen(completedNaturally: false);
+      }
       _queue = fresh;
       _queueVersion++;
       _queueEdits++;

@@ -8,6 +8,7 @@ import '../../models/track.dart';
 import '../../services/player_service.dart';
 import '../../services/playlist_service.dart';
 import '../../services/radio_service.dart';
+import '../../services/skip_log_service.dart';
 import '../../theme/colors.dart';
 import '../../theme/shape.dart';
 import '../../theme/swar_glyphs.dart';
@@ -47,6 +48,7 @@ class _PlaylistSuggestionsState extends State<PlaylistSuggestions> {
   Future<void> _load() async {
     final request = ++_request;
     final radio = context.read<RadioService>();
+    final skipped = context.read<SkipLogService>().heavilySkipped();
     final playlist = widget.playlist;
 
     final seeds = suggestionSeeds(playlist);
@@ -61,7 +63,11 @@ class _PlaylistSuggestionsState extends State<PlaylistSuggestions> {
           ? const []
           : chooseSuggestions(
               found,
-              inPlaylist: [for (final item in playlist.items) item.key],
+              inPlaylist: [
+                for (final item in playlist.items) item.key,
+                // Songs she keeps skipping are not suggested.
+                ...skipped,
+              ],
             );
     });
   }

@@ -7,6 +7,7 @@ import 'root_shell.dart';
 import 'screens/welcome/welcome_gate.dart';
 import 'services/library_service.dart';
 import 'services/autoplay_service.dart';
+import 'services/daily_mix_service.dart';
 import 'services/playlist_queue_follower.dart';
 import 'services/playlist_service.dart';
 import 'services/player_media_session.dart';
@@ -18,6 +19,7 @@ import 'services/search_history_service.dart';
 import 'services/search_history_store.dart';
 import 'services/search_history_watcher.dart';
 import 'services/search_service.dart';
+import 'services/skip_log_service.dart';
 import 'services/stats_service.dart';
 import 'services/system_media_controls.dart';
 import 'services/server_api.dart';
@@ -39,6 +41,7 @@ import 'services/media_cache.dart';
 import 'services/voice_service.dart';
 import 'services/welcome_service.dart';
 import 'utils/app_profile.dart';
+import 'utils/autoplay.dart';
 
 class SwarVedApp extends StatelessWidget {
   final StatsService statsService;
@@ -101,6 +104,14 @@ class SwarVedApp extends StatelessWidget {
             return autoplay;
           },
         ),
+        // The songs she moves on from within seconds, for "less like this".
+        Provider<SkipLogService>(
+          create: (_) {
+            final skips = SkipLogService(store: SharedPrefsSkipLogStore());
+            unawaited(skips.load());
+            return skips;
+          },
+        ),
         ChangeNotifierProvider(
           create: (context) {
             final player = PlayerService(
@@ -110,6 +121,7 @@ class SwarVedApp extends StatelessWidget {
               voices: voiceService,
               autoplay: context.read<AutoplayService>(),
               radio: RadioService(api: serverApi),
+              skips: context.read<SkipLogService>(),
             );
             systemControls?.attach(PlayerMediaSession(player));
             // Put back what was playing last time (paused), and keep it saved.
@@ -134,6 +146,24 @@ class SwarVedApp extends StatelessWidget {
           },
         ),
         ChangeNotifierProvider.value(value: playlistService),
+        // Daily Mix 1-3 and Discover, made once a day from what she likes.
+        ChangeNotifierProvider(
+          create: (context) {
+            final radio = RadioService(api: serverApi);
+            final skips = context.read<SkipLogService>();
+            final mixes = DailyMixService(
+              store: SharedPrefsDailyMixStore(),
+              similar: (seeds) => radio.similarTo(seeds, limit: autoplayAsk),
+              sources: () => (
+                playlists: playlistService.playlists,
+                log: statsService.entries,
+                skips: skips.skips,
+              ),
+            );
+            unawaited(mixes.load());
+            return mixes;
+          },
+        ),
         ChangeNotifierProvider.value(value: contentService),
         ChangeNotifierProvider.value(value: welcomeService),
         ChangeNotifierProvider.value(value: mediaCache),
