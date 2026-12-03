@@ -62,13 +62,18 @@ class _HomeDailyMixesState extends State<HomeDailyMixes> {
             )
           else ...[
             const SizedBox(height: 6),
-            SizedBox(
-              height: HomeDailyMixes._cover + 56,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: mixes.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 12),
-                itemBuilder: (context, i) => _MixCard(mix: mixes[i]),
+            // The row is as tall as its cards need, whatever the text size,
+            // so the words under a cover can never overflow.
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var i = 0; i < mixes.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 12),
+                    _MixCard(mix: mixes[i]),
+                  ],
+                ],
               ),
             ),
           ],

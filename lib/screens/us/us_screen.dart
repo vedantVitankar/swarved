@@ -12,6 +12,7 @@ import 'connection_card.dart';
 import 'downloads_card.dart';
 import 'memory_lane_card.dart';
 import 'recap_card.dart';
+import 'settings_card.dart';
 import 'updates_card.dart';
 import 'logbook_card.dart';
 
@@ -44,6 +45,7 @@ class UsScreen extends StatelessWidget {
           const SizedBox(height: 12),
           const DownloadsCard(),
           const AutoplayCard(),
+          const SettingsCard(),
           const UpdatesCard(),
           const ConnectionCard(),
         ],

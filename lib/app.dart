@@ -19,6 +19,7 @@ import 'services/search_history_service.dart';
 import 'services/search_history_store.dart';
 import 'services/search_history_watcher.dart';
 import 'services/search_service.dart';
+import 'services/settings_service.dart';
 import 'services/skip_log_service.dart';
 import 'services/stats_service.dart';
 import 'services/system_media_controls.dart';
@@ -102,6 +103,14 @@ class SwarVedApp extends StatelessWidget {
             final autoplay = AutoplayService(store: SharedPrefsAutoplayStore());
             unawaited(autoplay.load());
             return autoplay;
+          },
+        ),
+        // Her settings: for now the languages new music comes in.
+        ChangeNotifierProvider(
+          create: (_) {
+            final settings = SettingsService(store: SharedPrefsSettingsStore());
+            unawaited(settings.load());
+            return settings;
           },
         ),
         // The songs she moves on from within seconds, for "less like this".

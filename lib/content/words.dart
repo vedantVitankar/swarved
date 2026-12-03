@@ -185,6 +185,12 @@ class Words {
   static const importUnauthorized = "The server didn't accept the app's key.";
   static const importFailed = 'Something went wrong reading that playlist.';
 
+  // Settings.
+  static const settingsHint = 'The languages you want new music in';
+  static const musicLanguagesHelp =
+      'The genres and mixes you discover come in these languages.';
+  static const keepOneLanguage = 'Keep at least one language on.';
+
   // Daily mixes.
   static const mixesMaking = 'Making your mixes...';
   static const mixGone = "That mix isn't here any more. Today's are on Home.";
