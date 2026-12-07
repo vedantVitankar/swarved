@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import '../models/genre.dart';
+import '../models/genre_songs.dart';
 import '../models/playlist_import.dart';
 import '../models/prefetch_mode.dart';
 import '../models/spotify_import.dart';
@@ -49,6 +51,10 @@ class ServerApi {
 
   /// The server gives up on reading a playlist after 30 seconds.
   static const _importTimeout = Duration(seconds: 40);
+
+  /// Finding the songs of a genre reads playlists, which takes a few seconds
+  /// the first time. The server gives up after 25.
+  static const _genreTimeout = Duration(seconds: 40);
 
   /// A group of songs is searched side by side, usually in a few seconds.
   static const _matchTimeout = Duration(seconds: 60);
@@ -113,6 +119,40 @@ class ServerApi {
       _config.radioUri(videoIds, limit: limit),
       timeout: _searchTimeout,
       parse: YoutubeResult.parseList,
+    );
+  }
+
+  /// The server's list of genres and moods.
+  Future<ServerResult<GenreCatalog>> genres() {
+    return _requestJson<GenreCatalog>(
+      _config.genresUri(),
+      timeout: _searchTimeout,
+      parse: GenreCatalog.parse,
+    );
+  }
+
+  /// The songs of the genre [id], in her [languages] (codes). A genre the
+  /// server no longer has comes back as a [ServerOk] holding the reason.
+  Future<ServerResult<GenreAnswer>> genreSongs(
+    String id,
+    List<String> languages,
+  ) {
+    return _requestJson<GenreAnswer>(
+      _config.genreUri(id, languages),
+      timeout: _genreTimeout,
+      parse: GenreAnswer.parse,
+    );
+  }
+
+  /// Songs for her own [text], like "slow dance for a rainy night".
+  Future<ServerResult<GenreAnswer>> genreSearch(
+    String text,
+    List<String> languages,
+  ) {
+    return _requestJson<GenreAnswer>(
+      _config.genreSearchUri(text, languages),
+      timeout: _genreTimeout,
+      parse: GenreAnswer.parse,
     );
   }
 

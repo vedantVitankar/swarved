@@ -79,6 +79,31 @@ class ServerConfig {
     );
   }
 
+  /// Where the server's list of genres and moods is.
+  Uri genresUri() => Uri.parse('$baseUrl/api/genres');
+
+  /// Where the songs of the genre [id] are, in her [languages] (codes).
+  Uri genreUri(String id, List<String> languages, {int limit = 30}) {
+    return Uri.parse('$baseUrl/api/genre').replace(
+      queryParameters: {
+        'id': id,
+        'langs': languages.join(','),
+        'limit': '$limit',
+      },
+    );
+  }
+
+  /// Where songs for her own [text] are looked for.
+  Uri genreSearchUri(String text, List<String> languages, {int limit = 30}) {
+    return Uri.parse('$baseUrl/api/genre-search').replace(
+      queryParameters: {
+        'q': text,
+        'langs': languages.join(','),
+        'limit': '$limit',
+      },
+    );
+  }
+
   /// Where the server is asked to read a Spotify playlist, to import it.
   Uri spotifyPlaylistUri(String link) {
     return Uri.parse('$baseUrl/api/spotify-playlist').replace(

@@ -48,8 +48,8 @@ typedef TasteSources = ({
   List<EarlySkip> skips,
 });
 
-/// Daily Mix 1-3 and Discover, made once a day from what she likes and kept
-/// on the device. Made again the next day, or when she asks.
+/// The Daily Mixes and "New for you", made once a day from what she likes and
+/// kept on the device. Made again the next day, or when she asks.
 class DailyMixService extends ChangeNotifier {
   DailyMixService({
     required DailyMixStore store,
@@ -109,7 +109,9 @@ class DailyMixService extends ChangeNotifier {
       final stored = await _store.read();
       if (stored == null || _mixes.isNotEmpty) return;
       _mixes = stored.mixes;
-      _day = stored.day;
+      // Mixes made the old way are shown until new ones are made, which is
+      // the first time Home asks.
+      _day = stored.style == currentMixStyle ? stored.day : null;
       _notify();
     } catch (error) {
       debugPrint('Daily mixes could not be read: $error');
@@ -142,7 +144,13 @@ class DailyMixService extends ChangeNotifier {
       skips: sources.skips,
       now: now,
     );
-    final plans = planMixes(taste, random: _random);
+    final plans = planMixes(
+      taste,
+      playlists: sources.playlists,
+      log: sources.log,
+      now: now,
+      random: _random,
+    );
     if (plans.isEmpty) {
       // She doesn't know enough songs yet: look again in a little while.
       _failedAt = now;

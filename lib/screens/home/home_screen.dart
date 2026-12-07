@@ -25,6 +25,7 @@ import '../../widgets/swar_chips.dart';
 import '../folder/folder_screen.dart';
 import '../playlist/playlist_screen.dart';
 import 'home_daily_mixes.dart';
+import 'home_discover_genre.dart';
 import 'home_made_for_you.dart';
 import 'home_tile_grid.dart';
 import 'home_song_of_the_day.dart';
@@ -277,6 +278,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             const TutorialReveal(
               part: TutorialPart.note,
               child: HomeDailyMixes(),
+            ),
+          // New genres to discover, and a bar to ask for one in her own words.
+          // Like the rows above it stays out of the first-time intro, and
+          // shows nothing until the genres are there.
+          if (showFolders)
+            const TutorialReveal(
+              part: TutorialPart.note,
+              child: HomeDiscoverGenre(),
             ),
           if (showNote && panelBelow)
             const TutorialReveal(

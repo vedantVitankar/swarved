@@ -188,12 +188,163 @@ class MixPlan {
 /// The first artist of "A, B, C": who the song is by.
 String primaryArtist(String artist) => artist.split(',').first.trim();
 
-/// The mixes to make from [taste]: up to three Daily Mixes, each with its
-/// own artists, and Discover. Empty when she doesn't know enough songs yet.
-/// [random] is for tests.
-List<MixPlan> planMixes(Taste taste, {Random? random}) {
+/// How many Daily Mixes Home offers (and "New for you" besides).
+const int dailyMixCount = 4;
+
+/// A playlist needs at least this many YouTube songs she doesn't skip to make
+/// a mix.
+const int minPlaylistMixSongs = 5;
+
+const _activityHalfLifeDays = 14.0;
+const _activityWindowDays = 30.0;
+
+/// The mixes to make from [taste], in the order they are shown: up to
+/// [dailyMixCount] Daily Mixes, then "New for you". Empty when she doesn't
+/// know enough songs yet.
+///
+/// Each Daily Mix comes from one of her playlists, so it stays in that
+/// playlist's style. When fewer playlists qualify, the rest are made from her
+/// artists. [playlists] and [log] are what the choice is made from, [now] the
+/// moment; [random] is for tests.
+List<MixPlan> planMixes(
+  Taste taste, {
+  List<Playlist> playlists = const [],
+  List<ListenEntry> log = const [],
+  DateTime? now,
+  Random? random,
+}) {
+  if (taste.songs.length < minTasteSongs) return const [];
+
+  final fromPlaylists = planPlaylistMixes(
+    taste,
+    playlists: playlists,
+    log: log,
+    now: now ?? DateTime.now(),
+    count: dailyMixCount,
+    random: random,
+  );
+  final missing = dailyMixCount - fromPlaylists.length;
+  final fromArtists =
+      missing > 0 ? planArtistMixes(taste, count: missing) : const <MixPlan>[];
+  return [...fromPlaylists, ...fromArtists, planNewForYou(taste, random)];
+}
+
+/// Up to [count] mixes, each from one of her playlists (not Liked songs),
+/// chosen at random with a lean towards the ones she has played lately. A
+/// playlist is asked about six of its songs she likes best, and its own songs
+/// are what the mix mixes in. Playlists with fewer than
+/// [minPlaylistMixSongs] usable YouTube songs are left out.
+List<MixPlan> planPlaylistMixes(
+  Taste taste, {
+  required List<Playlist> playlists,
+  required List<ListenEntry> log,
+  required DateTime now,
+  int count = dailyMixCount,
+  Random? random,
+}) {
+  final byId = {for (final song in taste.songs) song.track.id: song};
+
+  // How much of each song she played lately: the lean towards a playlist.
+  final lately = <String, double>{};
+  for (final entry in log) {
+    final age = _ageDays(entry.playedAt, now);
+    if (age > _activityWindowDays || !byId.containsKey(entry.trackPath)) {
+      continue;
+    }
+    final heard = (entry.listened.inSeconds / 180).clamp(0.0, 1.0);
+    lately[entry.trackPath] = (lately[entry.trackPath] ?? 0) +
+        (0.5 + heard) * _decay(age, _activityHalfLifeDays);
+  }
+
+  final candidates = <_PlaylistCandidate>[];
+  for (final playlist in playlists) {
+    if (playlist.deletedAt != null || playlist.id == Playlist.likedId) continue;
+    final name = playlist.name.trim();
+    if (name.isEmpty) continue;
+
+    final songs = <TasteSong>[];
+    final seen = <String>{};
+    for (final item in playlist.items) {
+      final song = byId[item.key];
+      if (song != null && seen.add(item.key)) songs.add(song);
+    }
+    if (songs.length < minPlaylistMixSongs) continue;
+    songs.sort((a, b) {
+      final byScore = b.score.compareTo(a.score);
+      return byScore != 0 ? byScore : a.track.id.compareTo(b.track.id);
+    });
+    final played = songs.fold(0.0, (sum, s) => sum + (lately[s.track.id] ?? 0));
+    candidates.add(_PlaylistCandidate(
+      id: playlist.id,
+      name: name,
+      songs: songs,
+      weight: 1 + played,
+    ));
+  }
+  if (candidates.isEmpty) return const [];
+
+  // A random pick that leans towards the heavier ones, without repeats:
+  // each gets a random key that is bigger for a bigger weight.
+  final rng = random ?? Random();
+  final keyed = [
+    for (final candidate in candidates)
+      (candidate, pow(1 - rng.nextDouble(), 1 / candidate.weight).toDouble()),
+  ]..sort((a, b) => b.$2.compareTo(a.$2));
+
+  return [
+    for (final (candidate, _) in keyed.take(count))
+      MixPlan(
+        id: 'pl-${candidate.id}',
+        title: 'Daily Mix · ${candidate.name}',
+        subtitle: _artistsLine(candidate.songs),
+        seeds: [
+          for (final s in candidate.songs.take(autoplaySeedCount)) s.track,
+        ],
+        favourites: [for (final s in candidate.songs) s.track],
+      ),
+  ];
+}
+
+class _PlaylistCandidate {
+  const _PlaylistCandidate({
+    required this.id,
+    required this.name,
+    required this.songs,
+    required this.weight,
+  });
+
+  final String id;
+  final String name;
+  final List<TasteSong> songs;
+  final double weight;
+}
+
+/// "A, B, C and more": the artists that have the most songs among [songs].
+String _artistsLine(List<TasteSong> songs) {
+  final count = <String, int>{};
+  final names = <String, String>{};
+  for (final song in songs) {
+    final name = primaryArtist(song.track.artist);
+    if (name.isEmpty) continue;
+    final key = name.toLowerCase();
+    count[key] = (count[key] ?? 0) + 1;
+    names.putIfAbsent(key, () => name);
+  }
+  final keys = count.keys.toList()
+    ..sort((a, b) {
+      final byCount = count[b]!.compareTo(count[a]!);
+      return byCount != 0 ? byCount : a.compareTo(b);
+    });
+  final shown = [for (final key in keys.take(3)) names[key]!];
+  return keys.length > 3 ? '${shown.join(', ')} and more' : shown.join(', ');
+}
+
+/// Up to [count] mixes made from her artists: her artists are dealt out to
+/// the mixes in turn, so each has its own, and each is named after its best
+/// artist. Used when she has too few playlists to make all the mixes from.
+List<MixPlan> planArtistMixes(Taste taste, {required int count}) {
   final songs = taste.songs;
-  if (songs.length < minTasteSongs) return const [];
+  if (songs.isEmpty || count < 1) return const [];
 
   // Her artists, best first, by the score of their songs.
   final byArtist = <String, List<TasteSong>>{};
@@ -211,10 +362,9 @@ List<MixPlan> planMixes(Taste taste, {Random? random}) {
       return byTotal != 0 ? byTotal : a.compareTo(b);
     });
 
-  // Artists are dealt out to the mixes in turn, so each mix has its own.
-  final groups = List.generate(3, (_) => <String>[]);
+  final groups = List.generate(count, (_) => <String>[]);
   for (var i = 0; i < artists.length; i++) {
-    groups[i % 3].add(artists[i]);
+    groups[i % count].add(artists[i]);
   }
 
   final plans = <MixPlan>[];
@@ -225,24 +375,26 @@ List<MixPlan> planMixes(Taste taste, {Random? random}) {
     final shown = [for (final key in group.take(3)) names[key]!];
     plans.add(MixPlan(
       id: 'mix${plans.length + 1}',
-      title: 'Daily Mix ${plans.length + 1}',
+      title: 'Daily Mix · ${shown.first}',
       subtitle: group.length > 3 ? '${shown.join(', ')} and more' : shown.join(', '),
       seeds: [for (final s in mixSongs.take(autoplaySeedCount)) s.track],
       favourites: [for (final s in mixSongs) s.track],
     ));
   }
+  return plans;
+}
 
-  // Discover: a spread of her best songs, to look for what is new.
-  final pool = [for (final s in songs.take(30)) s.track]..shuffle(random);
-  plans.add(MixPlan(
+/// "New for you": a spread of her best songs, to look for what is new.
+MixPlan planNewForYou(Taste taste, Random? random) {
+  final pool = [for (final s in taste.songs.take(30)) s.track]..shuffle(random);
+  return MixPlan(
     id: 'discover',
-    title: 'Discover',
-    subtitle: 'New songs, picked from what you love',
+    title: 'New for you',
+    subtitle: "Songs you haven't heard, from what you love",
     seeds: pool.take(autoplaySeedCount).toList(),
     favourites: const [],
     isDiscover: true,
-  ));
-  return plans;
+  );
 }
 
 /// The songs of a finished mix, from what YouTube Music's radio answered.

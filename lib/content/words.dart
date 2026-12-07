@@ -185,6 +185,16 @@ class Words {
   static const importUnauthorized = "The server didn't accept the app's key.";
   static const importFailed = 'Something went wrong reading that playlist.';
 
+  // Discover new genre. The first two can be replaced from the admin site.
+  static const genreHeading = 'Discover new genre';
+  static const genreSearchHint = 'What is your heart craving tonight?';
+  static const genreFinding = 'Finding songs...';
+  static const genreEmpty = 'Nothing came up for that. Try other words.';
+  static const genreBadQuery = 'Try a few more words.';
+  static const genreGone = "That genre isn't there any more.";
+  static const genreAnyLanguage = 'Every language';
+  static const genreMood = 'Mood';
+
   // Settings.
   static const settingsHint = 'The languages you want new music in';
   static const musicLanguagesHelp =

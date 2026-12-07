@@ -62,6 +62,18 @@ void main() {
       expect(back.mixes.single.subtitle, '');
     });
 
+    test('the way the mixes were made is kept, and an old file counts as the old way', () {
+      final mixes = [DailyMix(id: 'a', title: 'A', subtitle: '', tracks: [_yt('aaaaaaaaaaa')])];
+      final now = StoredMixes.tryParse(StoredMixes(day: 'd', mixes: mixes).toJson())!;
+      expect(now.style, currentMixStyle);
+      final old = StoredMixes.tryParse({
+        'day': 'd',
+        'mixes': StoredMixes(day: 'd', mixes: mixes).toJson()['mixes'],
+      })!;
+      expect(old.style, 1);
+      expect(old.style != currentMixStyle, isTrue);
+    });
+
     test('text that is not a saved mix is null', () {
       expect(StoredMixes.tryParse(null), isNull);
       expect(StoredMixes.tryParse('x'), isNull);

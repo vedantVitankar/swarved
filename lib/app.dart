@@ -6,8 +6,10 @@ import 'package:provider/provider.dart';
 import 'root_shell.dart';
 import 'screens/welcome/welcome_gate.dart';
 import 'services/library_service.dart';
+import 'models/genre.dart';
 import 'services/autoplay_service.dart';
 import 'services/daily_mix_service.dart';
+import 'services/genre_service.dart';
 import 'services/playlist_queue_follower.dart';
 import 'services/playlist_service.dart';
 import 'services/player_media_session.dart';
@@ -111,6 +113,26 @@ class SwarVedApp extends StatelessWidget {
             final settings = SettingsService(store: SharedPrefsSettingsStore());
             unawaited(settings.load());
             return settings;
+          },
+        ),
+        // The eight genres Home offers to discover, picked each day.
+        ChangeNotifierProvider(
+          create: (context) {
+            final settings = context.read<SettingsService>();
+            final playlists = playlistService;
+            final genres = GenreService(
+              store: SharedPrefsGenreStore(),
+              fetch: () async {
+                final result = await serverApi.genres();
+                return result is ServerOk<GenreCatalog> ? result.value : null;
+              },
+              languages: () => settings.languages,
+              playlistNames: () => [
+                for (final playlist in playlists.playlists) playlist.name,
+              ],
+            );
+            unawaited(genres.load());
+            return genres;
           },
         ),
         // The songs she moves on from within seconds, for "less like this".

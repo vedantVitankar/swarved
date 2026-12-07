@@ -17,17 +17,29 @@ class DailyMix {
   final List<Track> tracks;
 }
 
+/// How the mixes are made: 1 was from her artists, 2 is from her playlists.
+/// Mixes saved in an older way are made again when Home next asks.
+const int currentMixStyle = 2;
+
 /// The mixes made on one day, as they are kept on the device so they open
 /// at once and stay the same until tomorrow.
 class StoredMixes {
-  const StoredMixes({required this.day, required this.mixes});
+  const StoredMixes({
+    required this.day,
+    required this.mixes,
+    this.style = currentMixStyle,
+  });
 
   /// "2026-12-01".
   final String day;
   final List<DailyMix> mixes;
 
+  /// See [currentMixStyle].
+  final int style;
+
   Map<String, Object?> toJson() => {
         'version': 1,
+        'style': style,
         'day': day,
         'mixes': [
           for (final mix in mixes)
@@ -76,6 +88,11 @@ class StoredMixes {
         tracks: tracks,
       ));
     }
-    return StoredMixes(day: day, mixes: mixes);
+    final style = json['style'];
+    return StoredMixes(
+      day: day,
+      mixes: mixes,
+      style: style is int ? style : 1,
+    );
   }
 }

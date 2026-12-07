@@ -229,13 +229,14 @@ void main() {
       expect(planMixes(few), isEmpty);
     });
 
-    test('three Daily Mixes and Discover, each Daily Mix with its own artists', () {
+    test('with no playlists the Daily Mixes come from her artists, and New for you follows', () {
       final plans = planMixes(twelve(), random: Random(1));
-      expect(plans.map((p) => p.id), ['mix1', 'mix2', 'mix3', 'discover']);
-      expect(plans.map((p) => p.title), ['Daily Mix 1', 'Daily Mix 2', 'Daily Mix 3', 'Discover']);
+      expect(plans.map((p) => p.id), ['mix1', 'mix2', 'mix3', 'mix4', 'discover']);
+      expect(plans.take(4).every((p) => p.title.startsWith('Daily Mix · Artist ')), isTrue);
+      expect(plans.last.title, 'New for you');
 
       final artistsOf = [
-        for (final plan in plans.take(3))
+        for (final plan in plans.take(4))
           {for (final t in plan.favourites) primaryArtist(t.artist)},
       ];
       // No artist is in two mixes.
@@ -245,20 +246,20 @@ void main() {
 
     test('a mix is asked about at most six of its songs, and keeps them all as favourites', () {
       final plans = planMixes(twelve(), random: Random(1));
-      for (final plan in plans.take(3)) {
+      for (final plan in plans.take(4)) {
         expect(plan.seeds.length <= 6, isTrue);
         expect(plan.favourites.length >= plan.seeds.length, isTrue);
       }
     });
 
-    test('Discover is asked about six of her best songs and has no favourites', () {
+    test('New for you is asked about six of her best songs and has no favourites', () {
       final discover = planMixes(twelve(), random: Random(1)).last;
       expect(discover.isDiscover, isTrue);
       expect(discover.seeds.length, 6);
       expect(discover.favourites, isEmpty);
     });
 
-    test('with only two artists there are two Daily Mixes', () {
+    test('with only two artists and no playlists there are two Daily Mixes', () {
       final tracks = [
         for (var i = 0; i < 10; i++) _yt('song${i.toString().padLeft(7, '0')}', artist: 'Artist ${i % 2}'),
       ];
@@ -271,7 +272,7 @@ void main() {
 
     test('the subtitle names the artists, with "and more" for many', () {
       final tracks = [
-        for (var i = 0; i < 24; i++) _yt('song${i.toString().padLeft(7, '0')}', artist: 'Artist ${i % 12}'),
+        for (var i = 0; i < 40; i++) _yt('song${i.toString().padLeft(7, '0')}', artist: 'Artist ${i % 20}'),
       ];
       final plans = planMixes(
         _taste(playlists: [_playlist(Playlist.likedId, tracks)]),
@@ -283,6 +284,179 @@ void main() {
     test('the first of several artists is who the song is by', () {
       expect(primaryArtist('Max Winfield, Jessica Hammond'), 'Max Winfield');
       expect(primaryArtist('  Solo  '), 'Solo');
+    });
+  });
+
+  // Playlists of YouTube songs by different artists: [id], [name], [count].
+  Playlist userList(String id, String name, int count, {String artistBase = 'Band', int offset = 0}) =>
+      Playlist(
+        id: id,
+        name: name,
+        kind: PlaylistKind.user,
+        items: [
+          for (var i = 0; i < count; i++)
+            PlaylistItem.fromTrack(
+              _yt('${id.padRight(4, 'x')}${(i + offset).toString().padLeft(7, '0')}',
+                  artist: '$artistBase ${i % 3}'),
+              addedAt: _now,
+            ),
+        ],
+        createdAt: _now,
+        updatedAt: _now,
+      );
+
+  Taste tasteOf(List<Playlist> lists, {List<ListenEntry> log = const [], List<EarlySkip> skips = const []}) =>
+      _taste(playlists: lists, log: log, skips: skips);
+
+  List<MixPlan> playlistPlans(List<Playlist> lists,
+          {List<ListenEntry> log = const [], int seed = 1, int count = 4, List<EarlySkip> skips = const []}) =>
+      planPlaylistMixes(
+        tasteOf(lists, log: log, skips: skips),
+        playlists: lists,
+        log: log,
+        now: _now,
+        count: count,
+        random: Random(seed),
+      );
+
+  group('planPlaylistMixes', () {
+    test('a mix comes from one of her playlists and is named after it', () {
+      final lists = [userList('spnh', 'Spanish', 8), userList('hhop', 'Hip hop', 8, artistBase: 'MC')];
+      final plans = playlistPlans(lists);
+      expect(plans.map((p) => p.id).toSet(), {'pl-spnh', 'pl-hhop'});
+      for (final plan in plans) {
+        expect(plan.title, 'Daily Mix · ${plan.id == 'pl-spnh' ? 'Spanish' : 'Hip hop'}');
+      }
+    });
+
+    test('a mix keeps to its own playlist: its seeds and favourites are only that playlist\'s songs', () {
+      final spanish = userList('spnh', 'Spanish', 8);
+      final hiphop = userList('hhop', 'Hip hop', 8, artistBase: 'MC');
+      final plans = playlistPlans([spanish, hiphop]);
+      final mine = {for (final i in spanish.items) i.key};
+      final plan = plans.firstWhere((p) => p.id == 'pl-spnh');
+      expect(plan.favourites.every((t) => mine.contains(t.id)), isTrue);
+      expect(plan.seeds.every((t) => mine.contains(t.id)), isTrue);
+      expect(plan.favourites.length, 8);
+      expect(plan.seeds.length, 6);
+      expect(plan.isDiscover, isFalse);
+    });
+
+    test('the seeds are the songs of the playlist she likes best', () {
+      final list = userList('spnh', 'Spanish', 8);
+      final best = list.items.last.key;
+      final log = [for (var i = 0; i < 6; i++) _listen(best.substring(3), 200)];
+      final plan = playlistPlans([list], log: log).single;
+      expect(plan.seeds.first.id, best);
+      expect(plan.favourites.first.id, best);
+    });
+
+    test('at most four are made, from more playlists, and Liked songs is never one', () {
+      final lists = [
+        _playlist(Playlist.likedId, [for (var i = 0; i < 10; i++) _yt('likd${i.toString().padLeft(7, '0')}')]),
+        for (var n = 0; n < 6; n++) userList('pl$n', 'List $n', 6, offset: n * 20),
+      ];
+      final plans = playlistPlans(lists);
+      expect(plans.length, 4);
+      expect(plans.every((p) => p.id != 'pl-liked'), isTrue);
+      expect(plans.map((p) => p.id).toSet().length, 4);
+    });
+
+    test('a playlist with too few songs, a deleted one and one with only local songs are left out', () {
+      final lists = [
+        userList('tiny', 'Tiny', 4),
+        _playlist('gone', [for (var i = 0; i < 8; i++) _yt('gone${i.toString().padLeft(7, '0')}')], deletedAt: _now),
+        _playlist('locl', [for (var i = 0; i < 8; i++) _local('/m/$i.mp3')]),
+        userList('good', 'Good', 6, offset: 50),
+      ];
+      expect(playlistPlans(lists).map((p) => p.id), ['pl-good']);
+    });
+
+    test('songs she keeps skipping do not count towards the five a playlist needs, nor seed it', () {
+      final list = userList('spnh', 'Spanish', 6);
+      final bad = list.items.first.key;
+      final skips = [for (var i = 0; i < 4; i++) EarlySkip(trackId: bad, at: _now)];
+      final plan = playlistPlans([list], skips: skips).single;
+      expect(plan.favourites.any((t) => t.id == bad), isFalse);
+      expect(plan.seeds.any((t) => t.id == bad), isFalse);
+      expect(plan.favourites.length, 5);
+
+      final two = [for (var i = 0; i < 2; i++) list.items[i + 1].key];
+      final more = [for (final id in two) for (var i = 0; i < 4; i++) EarlySkip(trackId: id, at: _now)];
+      expect(playlistPlans([list], skips: [...skips, ...more]), isEmpty);
+    });
+
+    test('the subtitle names the artists with the most songs, with "and more" for many', () {
+      final few = userList('spnh', 'Spanish', 6);
+      expect(playlistPlans([few]).single.subtitle, 'Band 0, Band 1, Band 2');
+      final many = _playlist('many', [
+        for (var i = 0; i < 10; i++) _yt('many${i.toString().padLeft(7, '0')}', artist: 'Singer $i'),
+      ]);
+      expect(playlistPlans([many]).single.subtitle.endsWith(' and more'), isTrue);
+    });
+
+    test('a playlist she has played lately comes up more often than one she has not', () {
+      final a = userList('plaa', 'Often', 6);
+      final b = userList('plbb', 'Rarely', 6, offset: 50);
+      final log = [
+        for (final item in a.items) for (var i = 0; i < 4; i++) _listen(item.key.substring(3), 180),
+      ];
+      var aPicked = 0, bPicked = 0;
+      for (var seed = 0; seed < 200; seed++) {
+        final plan = playlistPlans([a, b], log: log, seed: seed, count: 1).single;
+        if (plan.id == 'pl-plaa') aPicked++;
+        if (plan.id == 'pl-plbb') bPicked++;
+      }
+      expect(aPicked > bPicked * 3, isTrue, reason: '$aPicked vs $bPicked');
+      expect(bPicked > 0, isTrue, reason: 'a playlist she has not played still comes up');
+    });
+
+    test('plays long ago lean less than plays this week', () {
+      final recent = userList('plrc', 'Recent', 6);
+      final old = userList('plol', 'Old', 6, offset: 50);
+      final log = [
+        for (final item in recent.items) _listen(item.key.substring(3), 180),
+        for (final item in old.items) _listen(item.key.substring(3), 180, daysAgo: 25),
+      ];
+      var recentPicked = 0;
+      for (var seed = 0; seed < 300; seed++) {
+        final plan = playlistPlans([recent, old], log: log, seed: seed, count: 1).single;
+        if (plan.id == 'pl-plrc') recentPicked++;
+      }
+      expect(recentPicked > 150, isTrue, reason: '$recentPicked of 300');
+    });
+
+    test('no playlists means no playlist mixes', () {
+      expect(playlistPlans(const []), isEmpty);
+    });
+  });
+
+  group('planMixes with playlists', () {
+    test('four playlists make four Daily Mixes and New for you, with no artist mixes', () {
+      final lists = [
+        for (var n = 0; n < 4; n++) userList('pl$n', 'List $n', 6, offset: n * 20),
+      ];
+      final plans = planMixes(tasteOf(lists), playlists: lists, now: _now, random: Random(1));
+      expect(plans.length, 5);
+      expect(plans.take(4).every((p) => p.id.startsWith('pl-')), isTrue);
+      expect(plans.last.id, 'discover');
+      expect(plans.last.title, 'New for you');
+    });
+
+    test('with two playlists the other two come from her artists', () {
+      final lists = [
+        userList('plaa', 'Spanish', 6),
+        userList('plbb', 'Hip hop', 6, artistBase: 'MC', offset: 50),
+      ];
+      final plans = planMixes(tasteOf(lists), playlists: lists, now: _now, random: Random(1));
+      expect(plans.map((p) => p.id.startsWith('pl-') ? 'playlist' : p.id).toList(),
+          ['playlist', 'playlist', 'mix1', 'mix2', 'discover']);
+      expect(plans[2].title, startsWith('Daily Mix · '));
+    });
+
+    test('too few songs known means no mixes at all, whatever the playlists', () {
+      final lists = [userList('plaa', 'Spanish', 6)];
+      expect(planMixes(tasteOf(lists), playlists: lists, now: _now), isEmpty);
     });
   });
 

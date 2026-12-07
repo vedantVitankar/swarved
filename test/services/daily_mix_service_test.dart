@@ -86,15 +86,15 @@ void main() {
   });
 
   group('DailyMixService', () {
-    test('makes three Daily Mixes and Discover, and saves them', () async {
+    test('makes four Daily Mixes and New for you, and saves them', () async {
       final service = make();
       await service.ensureFresh();
-      expect(service.mixes.map((m) => m.id), ['mix1', 'mix2', 'mix3', 'discover']);
+      expect(service.mixes.map((m) => m.id), ['mix1', 'mix2', 'mix3', 'mix4', 'discover']);
       expect(service.loading, isFalse);
-      expect(asked.length, 4);
+      expect(asked.length, 5);
       await service.saved;
       expect(store.kept!.day, '2026-12-01');
-      expect(store.kept!.mixes.length, 4);
+      expect(store.kept!.mixes.length, 5);
     });
 
     test('each mix has songs, and Discover has only new ones', () async {
@@ -131,7 +131,7 @@ void main() {
       await service.ensureFresh();
       now = DateTime.utc(2026, 12, 2, 8);
       await service.ensureFresh();
-      expect(asked.length, 8);
+      expect(asked.length, 10);
       await service.saved;
       expect(store.kept!.day, '2026-12-02');
     });
@@ -140,7 +140,7 @@ void main() {
       final service = make();
       await service.ensureFresh();
       await service.refresh();
-      expect(asked.length, 8);
+      expect(asked.length, 10);
     });
 
     test('mixes saved earlier open at once, and are kept until the day changes', () async {
@@ -150,9 +150,9 @@ void main() {
 
       final second = make();
       await second.load();
-      expect(second.mixes.length, 4);
+      expect(second.mixes.length, 5);
       await second.ensureFresh();
-      expect(asked.length, 4, reason: 'nothing more was asked');
+      expect(asked.length, 5, reason: 'nothing more was asked');
     });
 
     test('too few songs means no mixes and no questions', () async {
@@ -172,7 +172,7 @@ void main() {
       expect(service.mixes, isEmpty, reason: 'not again so soon');
       now = now.add(const Duration(minutes: 11));
       await service.ensureFresh();
-      expect(service.mixes.length, 4);
+      expect(service.mixes.length, 5);
     });
 
     test('a server that can not be reached leaves no mixes and is tried again later', () async {
@@ -189,7 +189,7 @@ void main() {
       expect(service.mixes, isEmpty, reason: 'not again so soon');
       now = now.add(const Duration(minutes: 11));
       await service.ensureFresh();
-      expect(service.mixes.length, 4);
+      expect(service.mixes.length, 5);
     });
 
     test('yesterday\'s mixes stay when today\'s can not be made', () async {
@@ -198,7 +198,7 @@ void main() {
       now = DateTime.utc(2026, 12, 2, 8);
       serverDown = true;
       await service.ensureFresh();
-      expect(service.mixes.length, 4);
+      expect(service.mixes.length, 5);
     });
 
     test('songs she keeps skipping are left out of the mixes', () async {
@@ -221,7 +221,74 @@ void main() {
       await service.load();
       await service.ensureFresh();
       await service.saved;
-      expect(service.mixes.length, 4);
+      expect(service.mixes.length, 5);
+    });
+
+    test('the Daily Mixes come from her playlists when she has them', () async {
+      final now = DateTime.utc(2026, 12, 1);
+      playlists = [
+        ..._playlists(),
+        for (var n = 0; n < 2; n++)
+          Playlist(
+            id: 'pl$n',
+            name: 'List $n',
+            kind: PlaylistKind.user,
+            items: [
+              for (var i = 0; i < 6; i++)
+                PlaylistItem.fromTrack(_yt(_id(100 + n * 10 + i), artist: 'Band $n'), addedAt: now),
+            ],
+            createdAt: now,
+            updatedAt: now,
+          ),
+      ];
+      final service = make();
+      await service.ensureFresh();
+      final titles = [for (final m in service.mixes) m.title];
+      expect(titles.where((t) => t == 'Daily Mix · List 0' || t == 'Daily Mix · List 1').length, 2);
+      expect(titles.last, 'New for you');
+      expect(service.mixes.length, 5);
+    });
+
+    test('mixes saved the old way are shown, then made again when Home asks', () async {
+      final day = '2026-12-01';
+      store.kept = StoredMixes(
+        day: day,
+        style: 1,
+        mixes: [
+          DailyMix(
+            id: 'mix1',
+            title: 'Daily Mix 1',
+            subtitle: 'Old',
+            tracks: [for (var i = 0; i < 6; i++) _yt(_id(300 + i))],
+          ),
+        ],
+      );
+      final service = make();
+      await service.load();
+      expect(service.mixes.single.title, 'Daily Mix 1');
+      await service.ensureFresh();
+      expect(asked, isNotEmpty);
+      expect(service.mixes.first.title.startsWith('Daily Mix · '), isTrue);
+      expect(service.mixes.any((m) => m.title == 'Daily Mix 1'), isFalse);
+    });
+
+    test('mixes saved the new way for today are left alone', () async {
+      store.kept = StoredMixes(
+        day: '2026-12-01',
+        mixes: [
+          DailyMix(
+            id: 'mix1',
+            title: 'Daily Mix · Kept',
+            subtitle: '',
+            tracks: [for (var i = 0; i < 6; i++) _yt(_id(300 + i))],
+          ),
+        ],
+      );
+      final service = make();
+      await service.load();
+      await service.ensureFresh();
+      expect(asked, isEmpty);
+      expect(service.mixes.single.title, 'Daily Mix · Kept');
     });
 
     test('an answer with too few new songs makes no mix, however many favourites', () async {

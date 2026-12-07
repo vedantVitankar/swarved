@@ -110,6 +110,8 @@ class Labels {
   static const importFromSpotify = 'Import from Spotify';
   static const startRadio = 'Start radio';
   static const dailyMixes = 'Daily mixes';
+  static const refreshGenres = 'Refresh';
+  static const searchGenre = 'Search';
   static const settings = 'Settings';
   static const musicLanguages = 'Music languages';
   static const refreshMixes = 'Refresh';

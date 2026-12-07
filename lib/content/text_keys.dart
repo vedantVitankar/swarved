@@ -7,4 +7,6 @@ class TextKeys {
   static const searchTitle = 'searchTitle';
   static const searchSubline = 'searchSubline';
   static const searchIdle = 'searchIdle';
+  static const genreHeading = 'genreHeading';
+  static const genreSearchHint = 'genreSearchHint';
 }
