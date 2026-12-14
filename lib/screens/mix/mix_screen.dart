@@ -84,10 +84,10 @@ class _MixBody extends StatelessWidget {
     final player = context.read<PlayerService>();
     final source = PlaySource(mix.title);
     // A song she said "Don't play this" to leaves the mix at once.
-    final blocked = context.watch<BlockedSongsService>().ids;
+    final blocked = context.watch<BlockedSongsService>();
     final tracks = [
       for (final track in mix.tracks)
-        if (!blocked.contains(track.id)) track,
+        if (!blocked.leavesOut(track)) track,
     ];
 
     return ListView.builder(

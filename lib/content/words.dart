@@ -196,7 +196,7 @@ class Words {
   static const genreMood = 'Mood';
 
   // Settings.
-  static const settingsHint = 'The languages you want new music in';
+  static const settingsHint = 'Languages for new music, and your taste';
   static const musicLanguagesHelp =
       'The genres and mixes you discover come in these languages.';
   static const keepOneLanguage = 'Keep at least one language on.';
@@ -224,6 +224,22 @@ class Words {
   static const addedToQueue = 'Added to the queue.';
   static const songBlocked = "Got it. This song won't be picked for you again.";
   static const songAllowed = 'This song can be picked for you again.';
+
+  // The Your taste page.
+  static const tasteHint = 'What the app thinks you like, and what to leave out';
+  static const tasteHelp =
+      'This is what your mixes, autoplay and radio are made from. Block an '
+      "artist or a song and it won't be picked for you again.";
+  static const tasteEmpty = 'Listen for a while and this fills up.';
+  static const tasteNothingBlocked = 'Nothing blocked.';
+  static const tasteNothingSkipped = 'No song you keep skipping.';
+  static const topSongsSource = 'Your top songs';
+  static String songCountOf(int count) =>
+      count == 1 ? '1 song you like' : '$count songs you like';
+  static const artistBlocked =
+      "Got it. Songs by this artist won't be picked for you again.";
+  static const artistAllowed = 'This artist can be picked for you again.';
+  static const skipsForgotten = 'This song can come back into your mixes.';
 
   // Importing a Spotify playlist.
   static String spotifyMatching(int done, int total) =>

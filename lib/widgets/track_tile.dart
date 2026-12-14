@@ -4,14 +4,15 @@ import '../theme/colors.dart';
 import '../theme/shape.dart';
 import '../theme/typography.dart';
 import 'song_menu.dart';
+import 'song_more_button.dart';
 import 'song_row_end.dart';
 import 'track_artwork.dart';
 
 /// One song in a folder: rounded art, title, artist, length.
 /// The song that is playing gets a rose title on a soft velvet row. The end
 /// of the row has download (YouTube songs), length and the heart. Holding the
-/// row, or right-clicking it, opens the song menu (Add to queue, Start radio,
-/// Don't play this and more).
+/// row, right-clicking it, or pressing the three dots at its end opens the
+/// song menu (Add to queue, Start radio, Don't play this and more).
 class TrackTile extends StatelessWidget {
   final Track track;
   final bool isActive;
@@ -74,6 +75,7 @@ class TrackTile extends StatelessWidget {
                 ),
                 const SizedBox(width: 4),
                 SongRowEnd(track: track, durationLabel: track.durationLabel),
+                SongMoreButton(track: track),
               ],
             ),
           ),

@@ -4,6 +4,7 @@ import '../models/early_skip.dart';
 import '../models/listen_entry.dart';
 import '../models/playlist.dart';
 import '../models/track.dart';
+import 'artist_match.dart';
 import 'autoplay.dart';
 
 /// The fewest songs she needs to know before there are mixes to make.
@@ -95,13 +96,15 @@ class _Acc {
 /// A liked song counts most, then a place in her playlists, then plays: by
 /// how long she listened, and less the older they are. An early skip counts
 /// against a song, fading faster. Local songs can't seed a radio, so they are
-/// left out. [blocked] songs ("Don't play this") are rejected outright.
+/// left out. [blocked] songs ("Don't play this") are rejected outright, and so
+/// are all songs of an artist that [artistBlocked] says is blocked.
 Taste buildTaste({
   required List<Playlist> playlists,
   required List<ListenEntry> log,
   required List<EarlySkip> skips,
   required DateTime now,
   Iterable<String> blocked = const [],
+  bool Function(String artist)? artistBlocked,
 }) {
   final byId = <String, _Acc>{};
   _Acc of(String id) => byId.putIfAbsent(id, _Acc.new);
@@ -152,6 +155,9 @@ Taste buildTaste({
         min(acc.listens, _listenCap) -
         min(acc.skips, _skipCap);
     if (acc.skips > 0 && score <= 0) rejected.add(entry.key);
+    if (track != null && artistBlocked != null && artistBlocked(track.artist)) {
+      rejected.add(entry.key);
+    }
     if (track == null || score <= 0 || rejected.contains(entry.key)) continue;
     songs.add(TasteSong(track: track, score: score));
   }
@@ -435,4 +441,78 @@ List<Track> assembleMix(MixPlan plan, List<Track> radio, Taste taste) {
   // Left-over favourites (when there are few new songs) go to the end.
   mixed.addAll(favourites.skip(next));
   return mixed;
+}
+
+/// One artist as her taste shows them: the songs she likes by them, added up.
+class TasteArtist {
+  const TasteArtist({
+    required this.name,
+    required this.score,
+    required this.songCount,
+  });
+
+  /// The name as YouTube Music spells it.
+  final String name;
+  final double score;
+  final int songCount;
+}
+
+/// Her best artists, best first. A song counts for the artist named first on
+/// it. Songs that are rejected (skipped, blocked) are not in [Taste.songs],
+/// so they don't count.
+List<TasteArtist> topArtists(Taste taste, {int limit = 10}) {
+  final byKey = <String, _ArtistAcc>{};
+  for (final song in taste.songs) {
+    final name = primaryArtist(song.track.artist);
+    final key = artistKey(name);
+    if (key.isEmpty) continue;
+    final acc = byKey.putIfAbsent(key, () => _ArtistAcc(name));
+    acc.score += song.score;
+    acc.songs++;
+  }
+  final artists = [
+    for (final acc in byKey.values)
+      TasteArtist(name: acc.name, score: acc.score, songCount: acc.songs),
+  ]..sort((a, b) {
+      final byScore = b.score.compareTo(a.score);
+      return byScore != 0 ? byScore : a.name.compareTo(b.name);
+    });
+  return artists.take(limit).toList();
+}
+
+class _ArtistAcc {
+  _ArtistAcc(this.name);
+  final String name;
+  double score = 0;
+  int songs = 0;
+}
+
+/// A song's name and artist, as far as the app has seen them.
+class SongName {
+  const SongName({required this.title, required this.artist});
+  final String title;
+  final String artist;
+}
+
+/// The title and artist of every YouTube song in her playlists and listening
+/// log, by id ("yt:<videoId>"). The skip log keeps only ids, so this is how
+/// a song she keeps skipping gets a name on the taste page. A playlist's own
+/// line wins over the log's.
+Map<String, SongName> knownSongNames({
+  required List<Playlist> playlists,
+  required List<ListenEntry> log,
+}) {
+  final names = <String, SongName>{};
+  for (final entry in log) {
+    if (_youtubeId(entry.trackPath) == null || entry.title.isEmpty) continue;
+    names[entry.trackPath] = SongName(title: entry.title, artist: entry.artist);
+  }
+  for (final playlist in playlists) {
+    if (playlist.deletedAt != null) continue;
+    for (final item in playlist.items) {
+      if (_youtubeId(item.key) == null || item.title.isEmpty) continue;
+      names[item.key] = SongName(title: item.title, artist: item.artist);
+    }
+  }
+  return names;
 }

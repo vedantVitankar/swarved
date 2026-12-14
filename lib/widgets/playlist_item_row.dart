@@ -8,6 +8,7 @@ import '../theme/swar_glyphs.dart';
 import '../theme/typography.dart';
 import '../utils/duration_format.dart';
 import 'compact_icon_button.dart';
+import 'song_more_button.dart';
 import 'song_row_end.dart';
 import 'track_artwork.dart';
 
@@ -98,7 +99,7 @@ class PlaylistItemRow extends StatelessWidget {
                       tooltip: Labels.songOptions,
                       color: AppColors.textSecondary,
                       iconSize: 18,
-                      boxSize: 32,
+                      boxSize: SongMoreButton.box,
                       onPressed: onMore,
                     ),
                 ],

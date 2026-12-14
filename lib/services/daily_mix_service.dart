@@ -56,12 +56,14 @@ class DailyMixService extends ChangeNotifier {
     required SimilarSongs similar,
     required TasteSources Function() sources,
     Set<String> Function()? blocked,
+    bool Function(String artist)? artistBlocked,
     DateTime Function()? clock,
     Random? random,
   })  : _store = store,
         _similar = similar,
         _sources = sources,
         _blocked = blocked,
+        _artistBlocked = artistBlocked,
         _clock = clock ?? DateTime.now,
         _random = random;
 
@@ -77,6 +79,9 @@ class DailyMixService extends ChangeNotifier {
 
   /// The songs she said "Don't play this" to: never in a mix. Optional.
   final Set<String> Function()? _blocked;
+
+  /// Whether an artist is blocked: none of their songs is in a mix.
+  final bool Function(String artist)? _artistBlocked;
   final DateTime Function() _clock;
   final Random? _random;
 
@@ -149,6 +154,7 @@ class DailyMixService extends ChangeNotifier {
       skips: sources.skips,
       now: now,
       blocked: _blocked?.call() ?? const {},
+      artistBlocked: _artistBlocked,
     );
     final plans = planMixes(
       taste,
@@ -197,8 +203,15 @@ class DailyMixService extends ChangeNotifier {
   }
 
   Future<DailyMix?> _build(MixPlan plan, Taste taste) async {
-    final radio = await _similar(plan.seeds);
-    if (radio == null) return null;
+    final found = await _similar(plan.seeds);
+    if (found == null) return null;
+    final isBlocked = _artistBlocked;
+    final radio = isBlocked == null
+        ? found
+        : [
+            for (final track in found)
+              if (!isBlocked(track.artist)) track,
+          ];
     final tracks = assembleMix(plan, radio, taste);
     // A mix is new songs like hers: one that is mostly her own favourites
     // (the radio gave little) is not worth showing.

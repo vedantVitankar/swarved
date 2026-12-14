@@ -50,7 +50,7 @@ class _PlaylistSuggestionsState extends State<PlaylistSuggestions> {
     final request = ++_request;
     final radio = context.read<RadioService>();
     final skipped = context.read<SkipLogService>().heavilySkipped();
-    final blocked = context.read<BlockedSongsService>().ids;
+    final blocked = context.read<BlockedSongsService>();
     final playlist = widget.playlist;
 
     final seeds = suggestionSeeds(playlist);
@@ -64,13 +64,16 @@ class _PlaylistSuggestionsState extends State<PlaylistSuggestions> {
       _found = found == null
           ? const []
           : chooseSuggestions(
-              found,
+              [
+                for (final track in found)
+                  if (!blocked.isArtistBlocked(track.artist)) track,
+              ],
               inPlaylist: [
                 for (final item in playlist.items) item.key,
                 // Songs she keeps skipping are not suggested, nor songs she
                 // said "Don't play this" to.
                 ...skipped,
-                ...blocked,
+                ...blocked.ids,
               ],
             );
     });

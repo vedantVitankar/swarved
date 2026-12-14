@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:swarved/models/blocked_artist.dart';
 import 'package:swarved/models/blocked_song.dart';
 import 'package:swarved/models/track.dart';
 import 'package:swarved/services/blocked_songs_service.dart';
@@ -7,6 +8,7 @@ class _Store implements BlockedSongsStore {
   _Store([List<BlockedSong> initial = const []]) : kept = List.of(initial);
 
   List<BlockedSong> kept;
+  List<BlockedArtist> keptArtists = [];
   int writes = 0;
   bool failRead = false;
   bool failWrite = false;
@@ -22,6 +24,18 @@ class _Store implements BlockedSongsStore {
     if (failWrite) throw StateError('full');
     writes++;
     kept = songs;
+  }
+
+  @override
+  Future<List<BlockedArtist>> readArtists() async {
+    if (failRead) throw StateError('locked');
+    return List.of(keptArtists);
+  }
+
+  @override
+  Future<void> writeArtists(List<BlockedArtist> artists) async {
+    if (failWrite) throw StateError('full');
+    keptArtists = artists;
   }
 }
 
@@ -151,6 +165,112 @@ void main() {
     test('canBlock is for YouTube songs only', () {
       expect(BlockedSongsService.canBlock(_yt('aaaaaaaaaaa')), isTrue);
       expect(BlockedSongsService.canBlock(_local()), isFalse);
+    });
+  });
+
+  group('blocked artists', () {
+    test('a blocked artist is remembered, newest first, and saved', () async {
+      final store = _Store();
+      final service = BlockedSongsService(store: store, clock: clock);
+      expect(service.blockArtist('Simi'), isTrue);
+      expect(service.blockArtist('Arijit Singh'), isTrue);
+      expect([for (final a in service.artists) a.name], ['Arijit Singh', 'Simi']);
+      expect(service.artistKeys, {'simi', 'arijitsingh'});
+      await service.saved;
+      expect(store.keptArtists.length, 2);
+    });
+
+    test('an artist already blocked, spelled another way, or with no name changes nothing', () {
+      final service = BlockedSongsService(store: _Store(), clock: clock);
+      service.blockArtist('Arijit Singh');
+      expect(service.blockArtist('arijit  SINGH'), isFalse);
+      expect(service.blockArtist('  '), isFalse);
+      expect(service.artists.length, 1);
+    });
+
+    test('a song counts for every artist credited on it', () {
+      final service = BlockedSongsService(store: _Store(), clock: clock);
+      service.blockArtist('Simi');
+      expect(service.isArtistBlocked('Simi'), isTrue);
+      expect(service.isArtistBlocked('Sidhu, Simi'), isTrue);
+      expect(service.isArtistBlocked('Sidhu feat. Simi'), isTrue);
+      expect(service.isArtistBlocked('Simi & Sidhu'), isTrue);
+      expect(service.isArtistBlocked('Simian Mobile Disco'), isFalse);
+      expect(service.isArtistBlocked('Sidhu'), isFalse);
+    });
+
+    test('leavesOut is true for a blocked song or a blocked artist, and only those', () {
+      final service = BlockedSongsService(store: _Store(), clock: clock);
+      final song = Track.youtube(
+        videoId: 'aaaaaaaaaaa',
+        title: 'T',
+        artist: 'Someone',
+        duration: const Duration(seconds: 200),
+      );
+      final other = Track.youtube(
+        videoId: 'bbbbbbbbbbb',
+        title: 'U',
+        artist: 'Simi, Sidhu',
+        duration: const Duration(seconds: 200),
+      );
+      expect(service.leavesOut(song), isFalse);
+      service.block(song);
+      service.blockArtist('Simi');
+      expect(service.leavesOut(song), isTrue);
+      expect(service.leavesOut(other), isTrue);
+      service.unblock(song.id);
+      service.unblockArtist('simi');
+      expect(service.leavesOut(song), isFalse);
+      expect(service.leavesOut(other), isFalse);
+    });
+
+    test('unblocking an artist takes them off and saves; an unknown one changes nothing', () async {
+      final store = _Store();
+      final service = BlockedSongsService(store: store, clock: clock);
+      service.blockArtist('Simi');
+      expect(service.unblockArtist('nobody'), isFalse);
+      expect(service.unblockArtist('simi'), isTrue);
+      await service.saved;
+      expect(store.keptArtists, isEmpty);
+    });
+
+    test('load puts back saved artists, and a failed read leaves the songs', () async {
+      final store = _Store()
+        ..keptArtists = [
+          BlockedArtist(key: 'simi', name: 'Simi', at: DateTime.utc(2026, 11, 1)),
+        ];
+      final service = BlockedSongsService(store: store, clock: clock);
+      await service.load();
+      expect(service.isArtistBlocked('Simi'), isTrue);
+
+      final failing = _Store()..failRead = true;
+      final other = BlockedSongsService(store: failing, clock: clock);
+      await other.load();
+      expect(other.artists, isEmpty);
+    });
+
+    test('hers keeps the plain name and the test copy its own', () {
+      expect(
+        SharedPrefsBlockedSongsStore(profile: 'swarnima', defaultProfile: 'swarnima').artistsKey,
+        'blocked_artists_v1',
+      );
+      expect(
+        SharedPrefsBlockedSongsStore(profile: 'test', defaultProfile: 'swarnima').artistsKey,
+        'blocked_artists_test_v1',
+      );
+    });
+  });
+
+  group('BlockedArtist', () {
+    test('survives a round trip, and a bad entry is skipped', () {
+      final artist = BlockedArtist(key: 'simi', name: 'Simi', at: DateTime.utc(2026, 12, 1));
+      final back = BlockedArtist.tryParse(artist.toJson())!;
+      expect(back.key, 'simi');
+      expect(back.name, 'Simi');
+      expect(back.at, artist.at);
+      expect(BlockedArtist.tryParse('x'), isNull);
+      expect(BlockedArtist.tryParse({'key': '', 'name': 'A', 'at': '2026-12-01T00:00:00Z'}), isNull);
+      expect(BlockedArtist.tryParse({'key': 'a', 'name': 'A', 'at': 'nope'}), isNull);
     });
   });
 

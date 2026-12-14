@@ -208,6 +208,7 @@ class SwarVedApp extends StatelessWidget {
                 skips: skips.skips,
               ),
               blocked: () => blocked.ids,
+              artistBlocked: blocked.isArtistBlocked,
             );
             unawaited(mixes.load());
             return mixes;

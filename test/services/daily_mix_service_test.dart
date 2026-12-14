@@ -318,5 +318,30 @@ void main() {
         expect(ids.contains('yt:new00000001'), isFalse);
       }
     });
+
+    test('songs by a blocked artist are in no mix', () async {
+      final service = DailyMixService(
+        store: store,
+        similar: (seeds) async => [
+          for (var i = 0; i < 30; i++)
+            Track.youtube(
+              videoId: 'new${i.toString().padLeft(8, '0')}',
+              title: 'Song $i',
+              artist: i.isEven ? 'Blocked One, Friend' : 'Fine',
+              duration: const Duration(seconds: 200),
+            ),
+        ],
+        sources: () => (playlists: playlists, log: const <ListenEntry>[], skips: skips),
+        artistBlocked: (artist) => artist.contains('Blocked One'),
+        clock: () => now,
+      );
+      await service.ensureFresh();
+      expect(service.mixes, isNotEmpty);
+      for (final mix in service.mixes) {
+        for (final t in mix.tracks) {
+          if (t.id.startsWith('yt:new')) expect(t.artist, 'Fine');
+        }
+      }
+    });
   });
 }

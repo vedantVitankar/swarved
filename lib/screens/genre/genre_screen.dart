@@ -119,10 +119,10 @@ class _GenreScreenState extends State<GenreScreen> {
     final player = context.read<PlayerService>();
     final source = PlaySource(widget.title);
     // A song she said "Don't play this" to is left out, at once.
-    final blocked = context.watch<BlockedSongsService>().ids;
+    final blocked = context.watch<BlockedSongsService>();
     final tracks = [
       for (final track in _tracks)
-        if (!blocked.contains(track.id)) track,
+        if (!blocked.leavesOut(track)) track,
     ];
 
     return Scaffold(

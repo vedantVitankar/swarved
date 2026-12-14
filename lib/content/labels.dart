@@ -112,6 +112,13 @@ class Labels {
 
   // The song menu (hold a song, or its "more" button in a playlist).
   static const songOptions = 'Song options';
+  static const yourTaste = 'Your taste';
+  static const topArtists = 'Your top artists';
+  static const topSongs = 'Your top songs';
+  static const blockedSection = "Won't be picked for you";
+  static const keepsSkipping = 'You keep skipping';
+  static const blockArtist = 'Block';
+  static const artistKind = 'Artist';
   static const addToQueue = 'Add to queue';
   static const addToLiked = 'Add to Liked songs';
   static const removeFromLiked = 'Remove from Liked songs';

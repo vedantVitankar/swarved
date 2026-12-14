@@ -95,5 +95,34 @@ void main() {
       service.record('yt:bbbbbbbbbbb');
       expect(service.heavilySkipped(), {'yt:aaaaaaaaaaa'});
     });
+
+    test('forget removes every skip of one song, saves, and leaves the others', () async {
+      final store = _Store();
+      final service = SkipLogService(store: store, clock: clock);
+      service.record('yt:aaaaaaaaaaa');
+      service.record('yt:bbbbbbbbbbb');
+      service.record('yt:aaaaaaaaaaa');
+      expect(service.forget('yt:aaaaaaaaaaa'), isTrue);
+      expect([for (final s in service.skips) s.trackId], ['yt:bbbbbbbbbbb']);
+      await service.saved;
+      expect([for (final s in store.kept) s.trackId], ['yt:bbbbbbbbbbb']);
+    });
+
+    test('forgetting a song with no skips changes nothing, and lets it out of heavilySkipped', () async {
+      final store = _Store();
+      final service = SkipLogService(store: store, clock: clock);
+      await service.saved;
+      final writes = store.writes;
+      expect(service.forget('yt:zzzzzzzzzzz'), isFalse);
+      await service.saved;
+      expect(store.writes, writes);
+
+      for (var i = 0; i < 3; i++) {
+        service.record('yt:aaaaaaaaaaa');
+      }
+      expect(service.heavilySkipped().contains('yt:aaaaaaaaaaa'), isTrue);
+      service.forget('yt:aaaaaaaaaaa');
+      expect(service.heavilySkipped().contains('yt:aaaaaaaaaaa'), isFalse);
+    });
   });
 }

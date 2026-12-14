@@ -76,12 +76,29 @@ class SkipLogService {
   /// lately: left out of autoplay, suggestions and her mixes.
   Set<String> heavilySkipped() => heavilySkippedIds(_skips, _clock());
 
+  /// Forgets every early skip of [trackId], so the song can come back into
+  /// her mixes and autoplay. Answers false when there were none.
+  bool forget(String trackId) {
+    final kept = [
+      for (final skip in _skips)
+        if (skip.trackId != trackId) skip,
+    ];
+    if (kept.length == _skips.length) return false;
+    _skips = kept;
+    _save();
+    return true;
+  }
+
   /// She moved on from [trackId] within seconds.
   void record(String trackId) {
     if (trackId.isEmpty) return;
     _skips = [EarlySkip(trackId: trackId, at: _clock()), ..._skips]
         .take(maxEarlySkips)
         .toList();
+    _save();
+  }
+
+  void _save() {
     final snapshot = List.of(_skips);
     _writing = _writing.then((_) => _store.write(snapshot)).catchError(
       (Object error) {

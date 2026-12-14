@@ -6,10 +6,12 @@ import '../../models/music_language.dart';
 import '../../services/settings_service.dart';
 import '../../theme/colors.dart';
 import '../../theme/responsive.dart';
+import '../../theme/shape.dart';
 import '../../theme/swar_glyphs.dart';
 import '../../theme/typography.dart';
 import '../../widgets/mini_player_bar.dart';
 import '../../widgets/swar_icon.dart';
+import '../taste/taste_screen.dart';
 
 /// Her settings. The first draft: the languages new music comes in. More
 /// will be added here as the app grows.
@@ -52,6 +54,8 @@ class SettingsScreen extends StatelessWidget {
             children: const [
               _Title(),
               SizedBox(height: 20),
+              _TasteEntry(),
+              SizedBox(height: 24),
               _LanguagesSection(),
             ],
           ),
@@ -67,6 +71,46 @@ class _Title extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Text(Labels.settings, style: AppType.display);
+  }
+}
+
+/// The way into the Your taste page.
+class _TasteEntry extends StatelessWidget {
+  const _TasteEntry();
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(AppShape.card),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => TasteScreen.open(context),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            border: Border.all(color: AppColors.hairline),
+            borderRadius: BorderRadius.circular(AppShape.card),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(Labels.yourTaste, style: AppType.sectionLabel),
+                    const SizedBox(height: 4),
+                    Text(Words.tasteHint, style: AppType.bodyMuted),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right, color: AppColors.textSecondary),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

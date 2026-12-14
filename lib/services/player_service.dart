@@ -466,6 +466,16 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
   int get queueFingerprint =>
       Object.hashAll([for (final track in queueFromHere) track.id]);
 
+  /// [radio] without the songs of artists she said "Don't play this" to.
+  List<Track> _withoutBlockedArtists(List<Track> radio) {
+    final blocked = _blocked;
+    if (blocked == null) return radio;
+    return [
+      for (final track in radio)
+        if (!blocked.isArtistBlocked(track.artist)) track,
+    ];
+  }
+
   /// "Add to queue": [track] plays after the song playing, after any songs
   /// she added before it, so they play in the order she added them. The song
   /// playing carries on, and nothing is reshuffled. With nothing queued the
@@ -795,14 +805,16 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
     if (autoplay == null || radio == null || !autoplay.enabled) return;
     if (_radioBusy) return;
     // A song she said "Don't play this" to never leads a radio.
-    final blocked = _blocked?.ids ?? const <String>{};
+    final blocked = _blocked;
     final playing = current;
     final seeds = autoplaySeeds(
       queue: [
         for (final track in _queue)
-          if (!blocked.contains(track.id)) track,
+          if (blocked == null || !blocked.leavesOut(track)) track,
       ],
-      current: playing != null && blocked.contains(playing.id) ? null : playing,
+      current: playing != null && (blocked?.leavesOut(playing) ?? false)
+          ? null
+          : playing,
     );
     if (seeds.isEmpty) return;
 
@@ -814,7 +826,7 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
       final fresh = found == null
           ? const <Track>[]
           : freshRadioTracks(
-              found,
+              _withoutBlockedArtists(found),
               known: [
                 for (final track in _queue) track.id,
                 // Songs she keeps skipping don't come back.
@@ -861,7 +873,7 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
       final found = await radio.similarTo([seed], limit: autoplayAsk);
       if (found == null) return RadioStart.couldNotAsk;
       final fresh = freshRadioTracks(
-        found,
+        _withoutBlockedArtists(found),
         known: [seed.id, ...?_blocked?.ids],
       );
       if (fresh.isEmpty) return RadioStart.noneFound;

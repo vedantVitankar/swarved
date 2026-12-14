@@ -9,6 +9,7 @@ import '../theme/swar_glyphs.dart';
 import '../theme/typography.dart';
 import 'compact_icon_button.dart';
 import 'song_menu.dart';
+import 'song_more_button.dart';
 import 'swar_icon.dart';
 import 'track_artwork.dart';
 
@@ -181,6 +182,7 @@ class _QueueRow extends StatelessWidget {
               ],
             ),
           ),
+          SongMoreButton(track: track, canQueue: false),
           if (index != null)
             ReorderableDragStartListener(
               index: index,

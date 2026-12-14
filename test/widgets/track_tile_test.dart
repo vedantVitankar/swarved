@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:swarved/content/labels.dart';
 import 'package:swarved/content/words.dart';
+import 'package:swarved/models/blocked_artist.dart';
 import 'package:swarved/models/blocked_song.dart';
 import 'package:swarved/models/playlist.dart';
 import 'package:swarved/models/playlist_item.dart';
@@ -39,6 +40,12 @@ class _BlockedStore implements BlockedSongsStore {
 
   @override
   Future<void> write(List<BlockedSong> songs) async => kept = songs;
+
+  @override
+  Future<List<BlockedArtist>> readArtists() async => const [];
+
+  @override
+  Future<void> writeArtists(List<BlockedArtist> artists) async {}
 }
 
 Track _youtube(String id) => Track.youtube(
@@ -128,6 +135,30 @@ void main() {
       expect(find.text('02:05'), findsOneWidget);
       expect(_glyph(SwarGlyph.download), findsOneWidget);
       expect(_glyph(SwarGlyph.heart), findsOneWidget);
+    });
+
+    testWidgets('the three dots at the end of the row open the song menu',
+        (tester) async {
+      final setup = await _show(
+        tester,
+        TrackTile(track: _youtube('a'), onTap: () {}),
+      );
+
+      await tester.tap(_glyph(SwarGlyph.more));
+      await tester.pumpAndSettle();
+
+      expect(find.text(Labels.addToPlaylist), findsOneWidget);
+      expect(find.text(Labels.dontPlayThis), findsOneWidget);
+      expect(setup.playlists.isLiked(_youtube('a')), isFalse);
+    });
+
+    testWidgets('a local song has the three dots too', (tester) async {
+      await _show(tester, TrackTile(track: _local(), onTap: () {}));
+
+      await tester.tap(_glyph(SwarGlyph.more));
+      await tester.pumpAndSettle();
+
+      expect(find.text(Labels.addToPlaylist), findsOneWidget);
     });
 
     testWidgets('holding the row opens the song menu and does not like it',

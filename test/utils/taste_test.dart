@@ -570,4 +570,90 @@ void main() {
       expect(mixed.length, 5);
     });
   });
+
+  group('blocked artists', () {
+    test('every song by a blocked artist is rejected, whoever else is credited', () {
+      final taste = buildTaste(
+        playlists: [
+          _playlist(Playlist.likedId, [
+            _yt('aaaaaaaaaaa', artist: 'Simi'),
+            _yt('bbbbbbbbbbb', artist: 'Sidhu, Simi'),
+            _yt('ccccccccccc', artist: 'Sidhu'),
+          ]),
+        ],
+        log: const [],
+        skips: const [],
+        now: _now,
+        artistBlocked: (artist) => artist.contains('Simi'),
+      );
+      expect(_ids(taste.songs.map((s) => s.track)), ['yt:ccccccccccc']);
+      expect(taste.rejected.contains('yt:aaaaaaaaaaa'), isTrue);
+      expect(taste.rejected.contains('yt:bbbbbbbbbbb'), isTrue);
+    });
+  });
+
+  group('topArtists', () {
+    test('adds a song to the artist named first, best first', () {
+      final taste = _taste(
+        playlists: [
+          _playlist(Playlist.likedId, [
+            _yt('aaaaaaaaaaa', artist: 'Arijit Singh'),
+            _yt('bbbbbbbbbbb', artist: 'Arijit Singh, Shreya'),
+            _yt('ccccccccccc', artist: 'Simi'),
+          ]),
+        ],
+      );
+      final artists = topArtists(taste);
+      expect([for (final a in artists) a.name], ['Arijit Singh', 'Simi']);
+      expect(artists.first.songCount, 2);
+      expect(artists.first.score > artists.last.score, isTrue);
+    });
+
+    test('two spellings are one artist, and the limit holds', () {
+      final taste = _taste(
+        playlists: [
+          _playlist(Playlist.likedId, [
+            _yt('aaaaaaaaaaa', artist: 'Arijit  Singh'),
+            _yt('bbbbbbbbbbb', artist: 'arijit singh'),
+            _yt('ccccccccccc', artist: 'Simi'),
+            _yt('ddddddddddd', artist: 'Sidhu'),
+          ]),
+        ],
+      );
+      expect(topArtists(taste).length, 3);
+      expect(topArtists(taste, limit: 2).length, 2);
+      expect(topArtists(taste, limit: 2).first.songCount, 2);
+    });
+
+    test('nothing known gives no artists', () {
+      expect(topArtists(_taste()), isEmpty);
+    });
+  });
+
+  group('knownSongNames', () {
+    test('finds YouTube songs in playlists and the log, a playlist line winning', () {
+      final names = knownSongNames(
+        playlists: [
+          _playlist('pl_1', [_yt('aaaaaaaaaaa', artist: 'From list'), _local('/m/a.mp3')]),
+        ],
+        log: [
+          _listen('aaaaaaaaaaa', 100, artist: 'From log'),
+          _listen('bbbbbbbbbbb', 100, artist: 'Logged'),
+        ],
+      );
+      expect(names['yt:aaaaaaaaaaa']!.artist, 'From list');
+      expect(names['yt:bbbbbbbbbbb']!.title, 'Song bbbbbbbbbbb');
+      expect(names.length, 2);
+    });
+
+    test('a deleted playlist is ignored', () {
+      final names = knownSongNames(
+        playlists: [
+          _playlist('pl_1', [_yt('aaaaaaaaaaa')], deletedAt: _now),
+        ],
+        log: const [],
+      );
+      expect(names, isEmpty);
+    });
+  });
 }
