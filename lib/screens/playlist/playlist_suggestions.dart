@@ -5,6 +5,7 @@ import '../../content/words.dart';
 import '../../models/play_source.dart';
 import '../../models/playlist.dart';
 import '../../models/track.dart';
+import '../../services/blocked_songs_service.dart';
 import '../../services/player_service.dart';
 import '../../services/playlist_service.dart';
 import '../../services/radio_service.dart';
@@ -49,6 +50,7 @@ class _PlaylistSuggestionsState extends State<PlaylistSuggestions> {
     final request = ++_request;
     final radio = context.read<RadioService>();
     final skipped = context.read<SkipLogService>().heavilySkipped();
+    final blocked = context.read<BlockedSongsService>().ids;
     final playlist = widget.playlist;
 
     final seeds = suggestionSeeds(playlist);
@@ -65,8 +67,10 @@ class _PlaylistSuggestionsState extends State<PlaylistSuggestions> {
               found,
               inPlaylist: [
                 for (final item in playlist.items) item.key,
-                // Songs she keeps skipping are not suggested.
+                // Songs she keeps skipping are not suggested, nor songs she
+                // said "Don't play this" to.
                 ...skipped,
+                ...blocked,
               ],
             );
     });

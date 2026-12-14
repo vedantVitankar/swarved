@@ -6,6 +6,7 @@ import 'package:swarved/models/listen_entry.dart';
 import 'package:swarved/models/playlist.dart';
 import 'package:swarved/models/playlist_item.dart';
 import 'package:swarved/models/track.dart';
+import 'package:swarved/utils/autoplay.dart';
 import 'package:swarved/utils/taste.dart';
 
 final _now = DateTime.utc(2026, 12, 1, 12);
@@ -535,6 +536,38 @@ void main() {
       );
       final mixed = assembleMix(plan(discover: true), radio(10), taste);
       expect(_ids(mixed).contains('yt:new00000003'), isFalse);
+    });
+  });
+
+  group('blocked songs ("Don\'t play this")', () {
+    test('a blocked song is rejected and never a seed, however much she likes it', () {
+      final taste = buildTaste(
+        playlists: [
+          _playlist(Playlist.likedId, [_yt('liked00001'), _yt('liked00002')]),
+        ],
+        log: [_listen('liked00001', 200)],
+        skips: const [],
+        now: _now,
+        blocked: ['yt:liked00001'],
+      );
+      expect(taste.rejected.contains('yt:liked00001'), isTrue);
+      expect(_ids(taste.songs.map((s) => s.track)), ['yt:liked00002']);
+    });
+
+    test('a blocked song is left out of a mix of new songs', () {
+      final taste = buildTaste(
+        playlists: [
+          _playlist(Playlist.likedId, [_yt('liked00001')]),
+        ],
+        log: const [],
+        skips: const [],
+        now: _now,
+        blocked: ['yt:new00000002'],
+      );
+      final radio = [for (var i = 0; i < 6; i++) _yt('new${i.toString().padLeft(8, '0')}')];
+      final mixed = freshRadioTracks(radio, known: {...taste.known, ...taste.rejected});
+      expect(_ids(mixed).contains('yt:new00000002'), isFalse);
+      expect(mixed.length, 5);
     });
   });
 }

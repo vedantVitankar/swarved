@@ -220,6 +220,11 @@ class Words {
   static const radioNone = 'No songs like this one were found.';
   static const radioFailed = "Couldn't start the radio. Try again in a moment.";
 
+  // The song menu.
+  static const addedToQueue = 'Added to the queue.';
+  static const songBlocked = "Got it. This song won't be picked for you again.";
+  static const songAllowed = 'This song can be picked for you again.';
+
   // Importing a Spotify playlist.
   static String spotifyMatching(int done, int total) =>
       'Finding songs... $done of $total';

@@ -6,6 +6,7 @@ import '../../models/genre.dart';
 import '../../models/genre_songs.dart';
 import '../../models/play_source.dart';
 import '../../models/track.dart';
+import '../../services/blocked_songs_service.dart';
 import '../../services/player_service.dart';
 import '../../services/playlist_service.dart';
 import '../../services/server_api.dart';
@@ -104,10 +105,9 @@ class _GenreScreenState extends State<GenreScreen> {
     });
   }
 
-  void _save() {
-    final created = context
-        .read<PlaylistService>()
-        .createWith(widget.title, _tracks);
+  void _save(List<Track> tracks) {
+    final created =
+        context.read<PlaylistService>().createWith(widget.title, tracks);
     if (created == null) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(Words.mixSaved(created.name))),
@@ -118,6 +118,12 @@ class _GenreScreenState extends State<GenreScreen> {
   Widget build(BuildContext context) {
     final player = context.read<PlayerService>();
     final source = PlaySource(widget.title);
+    // A song she said "Don't play this" to is left out, at once.
+    final blocked = context.watch<BlockedSongsService>().ids;
+    final tracks = [
+      for (final track in _tracks)
+        if (!blocked.contains(track.id)) track,
+    ];
 
     return Scaffold(
       backgroundColor: AppColors.base,
@@ -143,29 +149,29 @@ class _GenreScreenState extends State<GenreScreen> {
             maxWidth: Responsive.contentMaxWidth,
           ),
           child: ListView.builder(
-            itemCount: _tracks.length + 1,
+            itemCount: tracks.length + 1,
             itemBuilder: (context, i) {
               if (i == 0) {
                 return _Header(
                   title: widget.title,
                   loading: _loading,
                   message: _message,
-                  count: _tracks.length,
+                  count: tracks.length,
                   onRetry: _load,
-                  onPlay: () => player.playQueue(_tracks, source: source),
-                  onShuffle: () => player.playShuffled(_tracks, source: source),
-                  onSave: _save,
+                  onPlay: () => player.playQueue(tracks, source: source),
+                  onShuffle: () => player.playShuffled(tracks, source: source),
+                  onSave: () => _save(tracks),
                 );
               }
               final index = i - 1;
-              final track = _tracks[index];
+              final track = tracks[index];
               return Selector<PlayerService, String?>(
                 selector: (_, p) => p.current?.id,
                 builder: (context, activeId, _) => TrackTile(
                   track: track,
                   isActive: activeId == track.id,
                   onTap: () => player.playQueue(
-                    _tracks,
+                    tracks,
                     startIndex: index,
                     source: source,
                   ),

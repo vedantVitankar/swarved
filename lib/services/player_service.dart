@@ -13,11 +13,13 @@ import '../models/track.dart';
 import '../utils/autoplay.dart';
 import '../utils/played_point.dart';
 import '../utils/stall_detector.dart';
+import '../utils/track_key.dart';
 import '../utils/queue_order.dart';
 import '../utils/queue_sync.dart';
 import '../utils/skip_count.dart';
 import '../utils/volume_level.dart';
 import 'autoplay_service.dart';
+import 'blocked_songs_service.dart';
 import 'clip_engine.dart';
 import 'stats_service.dart';
 import 'queue_prefetcher.dart';
@@ -33,6 +35,18 @@ bool get _supportsBackgroundPlayback =>
     Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
 
 const _kVolumeKey = 'player_volume_v1';
+
+/// How "Add to queue" went.
+enum QueueAdd {
+  /// The song plays after the one playing (after songs she added before).
+  added,
+
+  /// Nothing was queued, so the song simply started.
+  playing,
+
+  /// It could not be added (one of his letter recordings).
+  notAdded,
+}
 
 /// A manual skip/switch only counts toward listening stats once the user
 /// has actually heard at least this much of the track. A natural full
@@ -115,6 +129,10 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
   /// keeps skipping is left out of autoplay and her mixes. Optional.
   final SkipLogService? _skips;
 
+  /// The songs she said "Don't play this" to: autoplay and radio leave them
+  /// out. Optional.
+  final BlockedSongsService? _blocked;
+
   /// Autoplay starting or failing, for a pop-up. The player has no screen of
   /// its own, so whoever shows it listens here.
   final _autoplayNotices = StreamController<AutoplayNotice>.broadcast();
@@ -129,6 +147,11 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
   final QueueOrder _order = QueueOrder();
 
   List<Track> _queue = [];
+
+  /// The keys of songs she put in this queue with "Add to queue". A playlist
+  /// change followed by [syncQueue] keeps them, and new ones she adds go
+  /// after them. Emptied whenever another queue starts.
+  final Set<String> _addedByHer = {};
 
   /// Changes each time a different queue is started, so "is this still the
   /// same queue" is one comparison rather than a walk through every song.
@@ -196,11 +219,13 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
     AutoplayService? autoplay,
     RadioService? radio,
     SkipLogService? skips,
+    BlockedSongsService? blocked,
   })  : _prefetcher = prefetcher,
         _voices = voices,
         _autoplay = autoplay,
         _radio = radio,
-        _skips = skips {
+        _skips = skips,
+        _blocked = blocked {
     _player.playerStateStream.listen((_) {
       notifyListeners();
       if (_clipOpen) _emitClip();
@@ -338,6 +363,7 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
     final heard = _player.position;
     _logCurrentListen(completedNaturally: false);
     _queue = tracks;
+    _addedByHer.clear();
     _queueVersion++;
     _restoredAt = null;
     _source = source;
@@ -407,7 +433,8 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
       oldQueue: _queue,
       playing: _currentIndex,
       wanted: wanted,
-      inPlaylist: inPlaylist,
+      // Songs she added with "Add to queue" stay, where they are.
+      inPlaylist: {...inPlaylist, ..._addedByHer},
     );
     if (sync.changed) {
       _order.remap(
@@ -438,6 +465,34 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
   /// real change and not for every tick of the position.
   int get queueFingerprint =>
       Object.hashAll([for (final track in queueFromHere) track.id]);
+
+  /// "Add to queue": [track] plays after the song playing, after any songs
+  /// she added before it, so they play in the order she added them. The song
+  /// playing carries on, and nothing is reshuffled. With nothing queued the
+  /// song simply starts. His letter recordings can't be added.
+  Future<QueueAdd> addToQueue(Track track) async {
+    if (track.isLetterRecording) return QueueAdd.notAdded;
+    if (current == null) {
+      await playQueue([track]);
+      return QueueAdd.playing;
+    }
+    var ahead = 0;
+    for (final position in _order.thisRound.skip(1)) {
+      if (position >= _queue.length) break;
+      if (!_addedByHer.contains(_queue[position].playlistKey)) break;
+      ahead++;
+    }
+    if (!_order.insertUpcoming(_queue.length, ahead: ahead)) {
+      return QueueAdd.notAdded;
+    }
+    _queue = [..._queue, track];
+    _addedByHer.add(track.playlistKey);
+    _queueVersion++; // the saved queue keeps it
+    _queueEdits++; // a wait that began before this is out of date
+    notifyListeners();
+    _schedulePrefetch(); // the song after this one may be this one now
+    return QueueAdd.added;
+  }
 
   /// Drags a song that is still to come to another place in this loop (see
   /// [QueueOrder.moveUpcoming] for what [from] and [to] count). The song
@@ -739,7 +794,16 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
     final radio = _radio;
     if (autoplay == null || radio == null || !autoplay.enabled) return;
     if (_radioBusy) return;
-    final seeds = autoplaySeeds(queue: _queue, current: current);
+    // A song she said "Don't play this" to never leads a radio.
+    final blocked = _blocked?.ids ?? const <String>{};
+    final playing = current;
+    final seeds = autoplaySeeds(
+      queue: [
+        for (final track in _queue)
+          if (!blocked.contains(track.id)) track,
+      ],
+      current: playing != null && blocked.contains(playing.id) ? null : playing,
+    );
     if (seeds.isEmpty) return;
 
     _radioBusy = true;
@@ -755,6 +819,8 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
                 for (final track in _queue) track.id,
                 // Songs she keeps skipping don't come back.
                 ...?_skips?.heavilySkipped(),
+                // Nor do songs she said "Don't play this" to.
+                ...?_blocked?.ids,
               ],
             );
       if (fresh.length < autoplayMinSongs) {
@@ -768,6 +834,7 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
         _logCurrentListen(completedNaturally: false);
       }
       _queue = fresh;
+      _addedByHer.clear();
       _queueVersion++;
       _queueEdits++;
       _restoredAt = null;
@@ -793,7 +860,10 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
     try {
       final found = await radio.similarTo([seed], limit: autoplayAsk);
       if (found == null) return RadioStart.couldNotAsk;
-      final fresh = freshRadioTracks(found, known: [seed.id]);
+      final fresh = freshRadioTracks(
+        found,
+        known: [seed.id, ...?_blocked?.ids],
+      );
       if (fresh.isEmpty) return RadioStart.noneFound;
 
       final queue = [seed, ...fresh];
@@ -802,6 +872,7 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
         // The song she is hearing carries on without a break: only what
         // comes after it changes.
         _queue = queue;
+        _addedByHer.clear();
         _queueVersion++;
         _queueEdits++;
         _source = source;
@@ -1069,6 +1140,7 @@ class PlayerService extends ChangeNotifier implements ClipEngine {
   bool restore(SavedQueue saved) {
     if (_queue.isNotEmpty) return false;
     _queue = saved.tracks;
+    _addedByHer.clear();
     _queueVersion++;
     final name = saved.sourceName;
     _source = name == null

@@ -4,6 +4,8 @@ import '../../content/labels.dart';
 import '../../content/words.dart';
 import '../../models/daily_mix.dart';
 import '../../models/play_source.dart';
+import '../../models/track.dart';
+import '../../services/blocked_songs_service.dart';
 import '../../services/daily_mix_service.dart';
 import '../../services/player_service.dart';
 import '../../services/playlist_service.dart';
@@ -81,27 +83,34 @@ class _MixBody extends StatelessWidget {
     // every position tick.
     final player = context.read<PlayerService>();
     final source = PlaySource(mix.title);
+    // A song she said "Don't play this" to leaves the mix at once.
+    final blocked = context.watch<BlockedSongsService>().ids;
+    final tracks = [
+      for (final track in mix.tracks)
+        if (!blocked.contains(track.id)) track,
+    ];
 
     return ListView.builder(
-      itemCount: mix.tracks.length + 1,
+      itemCount: tracks.length + 1,
       itemBuilder: (context, i) {
         if (i == 0) {
           return _Header(
             mix: mix,
-            onPlay: () => player.playQueue(mix.tracks, source: source),
-            onShuffle: () => player.playShuffled(mix.tracks, source: source),
-            onSave: () => _save(context),
+            tracks: tracks,
+            onPlay: () => player.playQueue(tracks, source: source),
+            onShuffle: () => player.playShuffled(tracks, source: source),
+            onSave: () => _save(context, tracks),
           );
         }
         final index = i - 1;
-        final track = mix.tracks[index];
+        final track = tracks[index];
         return Selector<PlayerService, String?>(
           selector: (_, p) => p.current?.id,
           builder: (context, activeId, _) => TrackTile(
             track: track,
             isActive: activeId == track.id,
             onTap: () => player.playQueue(
-              mix.tracks,
+              tracks,
               startIndex: index,
               source: source,
             ),
@@ -111,9 +120,9 @@ class _MixBody extends StatelessWidget {
     );
   }
 
-  void _save(BuildContext context) {
+  void _save(BuildContext context, List<Track> tracks) {
     final created =
-        context.read<PlaylistService>().createWith(mix.title, mix.tracks);
+        context.read<PlaylistService>().createWith(mix.title, tracks);
     if (created == null) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(Words.mixSaved(created.name))),
@@ -127,8 +136,12 @@ class _Header extends StatelessWidget {
   final VoidCallback onShuffle;
   final VoidCallback onSave;
 
+  /// The mix's songs as shown: without the ones she blocked.
+  final List<Track> tracks;
+
   const _Header({
     required this.mix,
+    required this.tracks,
     required this.onPlay,
     required this.onShuffle,
     required this.onSave,
@@ -143,7 +156,7 @@ class _Header extends StatelessWidget {
         children: [
           Row(
             children: [
-              MixCover(tracks: mix.tracks, size: 64, radius: AppShape.panel),
+              MixCover(tracks: tracks, size: 64, radius: AppShape.panel),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -162,7 +175,7 @@ class _Header extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    Text(Labels.songCount(mix.tracks.length), style: AppType.caption),
+                    Text(Labels.songCount(tracks.length), style: AppType.caption),
                   ],
                 ),
               ),

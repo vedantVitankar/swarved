@@ -301,5 +301,22 @@ void main() {
       await service.ensureFresh();
       expect(service.mixes, isEmpty);
     });
+
+    test('a song she blocked is in no mix', () async {
+      final service = DailyMixService(
+        store: store,
+        similar: similar,
+        sources: () => (playlists: playlists, log: const <ListenEntry>[], skips: skips),
+        blocked: () => {'yt:new00000000', 'yt:new00000001'},
+        clock: () => now,
+      );
+      await service.ensureFresh();
+      expect(service.mixes, isNotEmpty);
+      for (final mix in service.mixes) {
+        final ids = [for (final t in mix.tracks) t.id];
+        expect(ids.contains('yt:new00000000'), isFalse);
+        expect(ids.contains('yt:new00000001'), isFalse);
+      }
+    });
   });
 }

@@ -8,6 +8,7 @@ import '../theme/shape.dart';
 import '../theme/swar_glyphs.dart';
 import '../theme/typography.dart';
 import 'compact_icon_button.dart';
+import 'song_menu.dart';
 import 'swar_icon.dart';
 import 'track_artwork.dart';
 
@@ -142,7 +143,12 @@ class _QueueRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final index = dragIndex;
     final playing = index == null;
-    return Padding(
+    // Holding a row, or right-clicking it, opens the song menu. The grip
+    // still drags it.
+    return InkWell(
+      onLongPress: () => showSongMenu(context, track, canQueue: false),
+      onSecondaryTap: () => showSongMenu(context, track, canQueue: false),
+      child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 5),
       child: Row(
         children: [
@@ -193,6 +199,7 @@ class _QueueRow extends StatelessWidget {
           else
             const SizedBox(width: 36),
         ],
+      ),
       ),
     );
   }

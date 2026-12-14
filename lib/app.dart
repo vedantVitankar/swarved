@@ -8,6 +8,7 @@ import 'screens/welcome/welcome_gate.dart';
 import 'services/library_service.dart';
 import 'models/genre.dart';
 import 'services/autoplay_service.dart';
+import 'services/blocked_songs_service.dart';
 import 'services/daily_mix_service.dart';
 import 'services/genre_service.dart';
 import 'services/playlist_queue_follower.dart';
@@ -143,6 +144,20 @@ class SwarVedApp extends StatelessWidget {
             return skips;
           },
         ),
+        // The songs she said "Don't play this" to. Each profile keeps its
+        // own list, so the test copy never touches hers.
+        ChangeNotifierProvider(
+          create: (_) {
+            final blocked = BlockedSongsService(
+              store: SharedPrefsBlockedSongsStore(
+                profile: AppProfile.current,
+                defaultProfile: AppProfile.swarnima,
+              ),
+            );
+            unawaited(blocked.load());
+            return blocked;
+          },
+        ),
         ChangeNotifierProvider(
           create: (context) {
             final player = PlayerService(
@@ -153,6 +168,7 @@ class SwarVedApp extends StatelessWidget {
               autoplay: context.read<AutoplayService>(),
               radio: RadioService(api: serverApi),
               skips: context.read<SkipLogService>(),
+              blocked: context.read<BlockedSongsService>(),
             );
             systemControls?.attach(PlayerMediaSession(player));
             // Put back what was playing last time (paused), and keep it saved.
@@ -182,6 +198,7 @@ class SwarVedApp extends StatelessWidget {
           create: (context) {
             final radio = RadioService(api: serverApi);
             final skips = context.read<SkipLogService>();
+            final blocked = context.read<BlockedSongsService>();
             final mixes = DailyMixService(
               store: SharedPrefsDailyMixStore(),
               similar: (seeds) => radio.similarTo(seeds, limit: autoplayAsk),
@@ -190,6 +207,7 @@ class SwarVedApp extends StatelessWidget {
                 log: statsService.entries,
                 skips: skips.skips,
               ),
+              blocked: () => blocked.ids,
             );
             unawaited(mixes.load());
             return mixes;

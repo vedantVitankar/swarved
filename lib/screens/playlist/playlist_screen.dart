@@ -15,6 +15,7 @@ import '../../utils/playlist_play.dart';
 import '../../utils/playlist_resolve.dart';
 import '../../widgets/mini_player_bar.dart';
 import '../../widgets/playlist_item_row.dart';
+import '../../widgets/song_menu.dart';
 import '../../widgets/swar_outlined_button.dart';
 import '../../widgets/swar_icon.dart';
 import 'playlist_download.dart';
@@ -144,10 +145,12 @@ class _PlaylistBody extends StatelessWidget {
 
     Widget row(BuildContext context, int i, String? activeId) {
       final line = lines[i];
+      final song = line.track;
       return PlaylistItemRow(
         item: line.item,
         track: line.track,
         isActive: line.track != null && line.track!.id == activeId,
+        onMore: song == null ? null : () => showSongMenu(context, song),
         onTap: () {
           final start = playableIndexOf(lines, i);
           if (start == null) {

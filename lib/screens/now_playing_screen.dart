@@ -10,6 +10,7 @@ import '../theme/shape.dart';
 import '../theme/swar_glyphs.dart';
 import '../theme/typography.dart';
 import '../widgets/compact_icon_button.dart';
+import '../widgets/dont_play_button.dart';
 import '../widgets/track_heart.dart';
 import '../widgets/track_save_button.dart';
 import '../widgets/play_pause_button.dart';
@@ -195,8 +196,16 @@ class NowPlayingScreen extends StatelessWidget {
                                 const RepeatButton(),
                               ],
                             ),
-                            // Songs like this one, for a YouTube song.
-                            if (!interlude) StartRadioButton(track: track),
+                            // Songs like this one, or never this one again, for a
+                            // YouTube song.
+                            if (!interlude && !track.isLocal)
+                              Wrap(
+                                alignment: WrapAlignment.center,
+                                children: [
+                                  StartRadioButton(track: track),
+                                  DontPlayButton(track: track),
+                                ],
+                              ),
                             // His handwritten note for this song, if any.
                             if (!interlude) TrackNoteCard(track: track),
                             const SizedBox(height: 16),

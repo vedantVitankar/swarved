@@ -109,6 +109,15 @@ class Labels {
   static const importDefaultName = 'YouTube playlist';
   static const importFromSpotify = 'Import from Spotify';
   static const startRadio = 'Start radio';
+
+  // The song menu (hold a song, or its "more" button in a playlist).
+  static const songOptions = 'Song options';
+  static const addToQueue = 'Add to queue';
+  static const addToLiked = 'Add to Liked songs';
+  static const removeFromLiked = 'Remove from Liked songs';
+  static const dontPlayThis = "Don't play this";
+  static const dontPlayThisHint = 'Never picked for you again';
+  static const allowAgain = 'Allow again';
   static const dailyMixes = 'Daily mixes';
   static const refreshGenres = 'Refresh';
   static const searchGenre = 'Search';

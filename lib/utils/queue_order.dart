@@ -130,6 +130,21 @@ class QueueOrder {
     return true;
   }
 
+  /// A song was put at the end of the queue, at [position], and is to play
+  /// soon after the one playing: after the [ahead] songs that come first
+  /// (songs she added before, so they play in the order she added them).
+  /// The song playing and the songs already played do not move, and nothing
+  /// is reshuffled. Answers false, changing nothing, when nothing is playing
+  /// or [position] is not a new position at the end.
+  bool insertUpcoming(int position, {int ahead = 0}) {
+    if (_cursor < 0 || _cursor >= _order.length) return false;
+    if (position != _order.length) return false;
+    final at = min<int>(_cursor + 1 + max<int>(ahead, 0), _order.length);
+    _order.insert(at, position);
+    if (!_shuffle) _custom = !_isNatural(_order);
+    return true;
+  }
+
   static bool _isNatural(List<int> order) {
     for (var i = 0; i < order.length; i++) {
       if (order[i] != i) return false;

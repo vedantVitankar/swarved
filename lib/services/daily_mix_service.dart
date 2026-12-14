@@ -55,11 +55,13 @@ class DailyMixService extends ChangeNotifier {
     required DailyMixStore store,
     required SimilarSongs similar,
     required TasteSources Function() sources,
+    Set<String> Function()? blocked,
     DateTime Function()? clock,
     Random? random,
   })  : _store = store,
         _similar = similar,
         _sources = sources,
+        _blocked = blocked,
         _clock = clock ?? DateTime.now,
         _random = random;
 
@@ -72,6 +74,9 @@ class DailyMixService extends ChangeNotifier {
   final DailyMixStore _store;
   final SimilarSongs _similar;
   final TasteSources Function() _sources;
+
+  /// The songs she said "Don't play this" to: never in a mix. Optional.
+  final Set<String> Function()? _blocked;
   final DateTime Function() _clock;
   final Random? _random;
 
@@ -143,6 +148,7 @@ class DailyMixService extends ChangeNotifier {
       log: sources.log,
       skips: sources.skips,
       now: now,
+      blocked: _blocked?.call() ?? const {},
     );
     final plans = planMixes(
       taste,

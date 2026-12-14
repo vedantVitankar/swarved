@@ -95,12 +95,13 @@ class _Acc {
 /// A liked song counts most, then a place in her playlists, then plays: by
 /// how long she listened, and less the older they are. An early skip counts
 /// against a song, fading faster. Local songs can't seed a radio, so they are
-/// left out.
+/// left out. [blocked] songs ("Don't play this") are rejected outright.
 Taste buildTaste({
   required List<Playlist> playlists,
   required List<ListenEntry> log,
   required List<EarlySkip> skips,
   required DateTime now,
+  Iterable<String> blocked = const [],
 }) {
   final byId = <String, _Acc>{};
   _Acc of(String id) => byId.putIfAbsent(id, _Acc.new);
@@ -142,7 +143,8 @@ Taste buildTaste({
   }
 
   final songs = <TasteSong>[];
-  final rejected = <String>{...heavilySkippedIds(skips, now)};
+  // Songs she keeps skipping, and songs she said "Don't play this" to.
+  final rejected = <String>{...heavilySkippedIds(skips, now), ...blocked};
   for (final entry in byId.entries) {
     final acc = entry.value;
     final track = acc.track;

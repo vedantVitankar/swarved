@@ -3,14 +3,15 @@ import '../models/track.dart';
 import '../theme/colors.dart';
 import '../theme/shape.dart';
 import '../theme/typography.dart';
+import 'song_menu.dart';
 import 'song_row_end.dart';
 import 'track_artwork.dart';
-import 'track_heart.dart';
 
 /// One song in a folder: rounded art, title, artist, length.
 /// The song that is playing gets a rose title on a soft velvet row. The end
 /// of the row has download (YouTube songs), length and the heart. Holding the
-/// row likes the song, or takes it out of Liked songs.
+/// row, or right-clicking it, opens the song menu (Add to queue, Start radio,
+/// Don't play this and more).
 class TrackTile extends StatelessWidget {
   final Track track;
   final bool isActive;
@@ -35,7 +36,8 @@ class TrackTile extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          onLongPress: () => TrackHeart.quickToggle(context, track),
+          onLongPress: () => showSongMenu(context, track),
+          onSecondaryTap: () => showSongMenu(context, track),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
             child: Row(
