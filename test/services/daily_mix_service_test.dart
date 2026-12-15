@@ -344,4 +344,109 @@ void main() {
       }
     });
   });
+
+  group('personal mixes (On repeat, Throwback, her usual hour)', () {
+    /// Songs 0-5 played four times in the evenings of the last weeks, songs
+    /// 6-10 twice in the autumn, long ago.
+    List<ListenEntry> habit() => [
+          for (var s = 0; s < 6; s++)
+            for (var t = 0; t < 4; t++)
+              ListenEntry(
+                trackPath: 'yt:${_id(s)}',
+                title: 'Song ${_id(s)}',
+                artist: 'Artist ${s % 4}',
+                playedAt: DateTime(2026, 11, 15 + t, 19, s),
+                listened: const Duration(seconds: 180),
+              ),
+          for (var s = 6; s < 11; s++)
+            for (var t = 0; t < 2; t++)
+              ListenEntry(
+                trackPath: 'yt:${_id(s)}',
+                title: 'Song ${_id(s)}',
+                artist: 'Artist ${s % 4}',
+                playedAt: DateTime(2026, 9, 1 + t, 10, s),
+                listened: const Duration(seconds: 180),
+              ),
+        ];
+
+    DailyMixService makeWith(List<ListenEntry> log) => DailyMixService(
+          store: store,
+          similar: similar,
+          sources: () => (playlists: playlists, log: log, skips: skips),
+          clock: () => now,
+        );
+
+    test('come after the others: her usual hour, On repeat, Throwback', () async {
+      final service = makeWith(habit());
+      await service.ensureFresh();
+      expect(
+        service.mixes.map((m) => m.id),
+        ['mix1', 'mix2', 'mix3', 'mix4', 'discover', 'time-evening', 'on-repeat', 'throwback'],
+      );
+      expect(service.byId('time-evening')!.title, 'Your evening mix');
+      await service.saved;
+      expect(store.kept!.mixes.length, 8);
+    });
+
+    test('On repeat and Throwback are her own songs and ask no server', () async {
+      final service = makeWith(habit());
+      await service.ensureFresh();
+      expect(asked.length, 6); // 4 daily + New for you + her usual hour
+      final onRepeat = service.byId('on-repeat')!;
+      final throwback = service.byId('throwback')!;
+      expect(onRepeat.tracks.length, 6);
+      expect(throwback.tracks.length, 5);
+      expect(onRepeat.tracks.every((t) => !t.id.startsWith('yt:new')), isTrue);
+      expect(throwback.tracks.every((t) => !t.id.startsWith('yt:new')), isTrue);
+    });
+
+    test('her usual hour mixes her own songs with new ones from the server', () async {
+      final service = makeWith(habit());
+      await service.ensureFresh();
+      final mix = service.byId('time-evening')!;
+      expect(mix.tracks.any((t) => t.id.startsWith('yt:new')), isTrue);
+      expect(mix.tracks.any((t) => t.id.startsWith('yt:song')), isTrue);
+    });
+
+    test('with no history there are none, and the other mixes are as before', () async {
+      final service = makeWith(const []);
+      await service.ensureFresh();
+      expect(service.mixes.map((m) => m.id), ['mix1', 'mix2', 'mix3', 'mix4', 'discover']);
+    });
+
+    test('with the server away they do not replace yesterday\'s mixes', () async {
+      final service = makeWith(habit());
+      await service.ensureFresh();
+      final before = service.mixes.map((m) => m.id).toList();
+
+      serverDown = true;
+      now = now.add(const Duration(days: 1));
+      await service.ensureFresh();
+      expect(service.mixes.map((m) => m.id), before);
+    });
+
+    test('with the server away at the first try nothing is shown, not just her own songs', () async {
+      serverDown = true;
+      final service = makeWith(habit());
+      await service.ensureFresh();
+      expect(service.mixes, isEmpty);
+    });
+
+    test('mixes saved in the older style are made again, and gain the new ones', () async {
+      store.kept = StoredMixes(
+        day: '2026-12-01',
+        style: 2,
+        mixes: [
+          DailyMix(id: 'mix1', title: 'Daily Mix · Old', subtitle: '', tracks: [_yt('oldoldoldol')]),
+        ],
+      );
+      final service = makeWith(habit());
+      await service.load();
+      expect(service.mixes.length, 1);
+      await service.ensureFresh();
+      expect(service.byId('on-repeat'), isNotNull);
+      await service.saved;
+      expect(store.kept!.style, currentMixStyle);
+    });
+  });
 }

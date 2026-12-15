@@ -156,14 +156,26 @@ class DailyMixService extends ChangeNotifier {
       blocked: _blocked?.call() ?? const {},
       artistBlocked: _artistBlocked,
     );
-    final plans = planMixes(
-      taste,
-      playlists: sources.playlists,
-      log: sources.log,
-      now: now,
-      random: _random,
-    );
-    if (plans.isEmpty) {
+    final timePlan = planTimeMix(taste, log: sources.log, now: now);
+    final plans = [
+      ...planMixes(
+        taste,
+        playlists: sources.playlists,
+        log: sources.log,
+        now: now,
+        random: _random,
+      ),
+      if (timePlan != null) timePlan,
+    ];
+    // Her own songs, from her listening alone: no server is asked.
+    final onRepeat = planOnRepeat(taste, log: sources.log, now: now);
+    final throwback =
+        planThrowback(taste, log: sources.log, now: now, random: _random);
+    final personal = [
+      if (onRepeat != null) onRepeat,
+      if (throwback != null) throwback,
+    ];
+    if (plans.isEmpty && personal.isEmpty) {
       // She doesn't know enough songs yet: look again in a little while.
       _failedAt = now;
       return;
@@ -175,15 +187,17 @@ class DailyMixService extends ChangeNotifier {
       final made = await Future.wait([
         for (final plan in plans) _build(plan, taste),
       ]);
-      final mixes = [
+      final fromServer = [
         for (final mix in made)
           if (mix != null && mix.tracks.length >= minMixSongs) mix,
       ];
-      if (mixes.isEmpty) {
-        // Keep what there was: yesterday's mixes beat none.
+      if (plans.isNotEmpty && fromServer.isEmpty) {
+        // Keep what there was: yesterday's mixes beat none, and her own
+        // songs alone should not replace them because the server was away.
         _failedAt = now;
         return;
       }
+      final mixes = [...fromServer, ...personal];
       _failedAt = null;
       _mixes = mixes;
       _day = _today();

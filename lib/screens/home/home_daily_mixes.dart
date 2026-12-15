@@ -10,8 +10,9 @@ import '../../theme/typography.dart';
 import '../../widgets/mix_cover.dart';
 import '../mix/mix_screen.dart';
 
-/// "Daily mixes": the Daily Mixes (each from one of her playlists) and "New
-/// for you", as a row of covers on Home.
+/// "Daily mixes": the Daily Mixes (each from one of her playlists), "New for
+/// you", and the mixes made from her listening (her usual hour, On repeat,
+/// Throwback), as a row of covers on Home.
 /// Brings its own gap above, and nothing at all until there are mixes (she
 /// doesn't know enough songs yet, or the server could not be reached), so
 /// Home looks as it did before.

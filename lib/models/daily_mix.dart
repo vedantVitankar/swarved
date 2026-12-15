@@ -10,16 +10,18 @@ class DailyMix {
     required this.tracks,
   });
 
-  /// "mix1", "mix2", "mix3" or "discover".
+  /// "pl-<playlist id>", "mix1" to "mix4", "discover", "on-repeat",
+  /// "throwback" or "time-<part of the day>".
   final String id;
   final String title;
   final String subtitle;
   final List<Track> tracks;
 }
 
-/// How the mixes are made: 1 was from her artists, 2 is from her playlists.
-/// Mixes saved in an older way are made again when Home next asks.
-const int currentMixStyle = 2;
+/// How the mixes are made: 1 was from her artists, 2 from her playlists, 3
+/// adds On repeat, Throwback and the mix for her usual hour. Mixes saved in
+/// an older way are made again when Home next asks.
+const int currentMixStyle = 3;
 
 /// The mixes made on one day, as they are kept on the device so they open
 /// at once and stay the same until tomorrow.

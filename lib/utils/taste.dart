@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../models/daily_mix.dart';
 import '../models/early_skip.dart';
 import '../models/listen_entry.dart';
 import '../models/playlist.dart';
@@ -515,4 +516,181 @@ Map<String, SongName> knownSongNames({
     }
   }
   return names;
+}
+
+// ---------------------------------------------------------------------------
+// On repeat, Throwback and the mix for her usual hour. They are made from her
+// listening log alone.
+
+/// "Lately" is this many days.
+const int onRepeatDays = 30;
+
+/// How many songs On repeat and Throwback hold, at most.
+const int personalMixSongs = 30;
+
+/// A personal mix needs at least this many songs to be worth showing.
+const int minPersonalMixSongs = 5;
+
+/// A song needs this many plays to count as "on repeat" or "a throwback".
+const int minPlaysForPersonalMix = 2;
+
+/// Throwback is drawn at random from this many of her best older songs, so
+/// pressing Refresh brings a different set.
+const int _throwbackPool = 60;
+
+/// How far back her usual hour is looked for, and how much listening that
+/// needs before it is trusted.
+const int timeMixWindowDays = 60;
+const int minTimeMixPlays = 20;
+
+/// The part of the day with the most listening must hold at least this share
+/// of it for the pattern to count as clear.
+const double timeMixMinShare = 0.4;
+
+/// The parts of her day.
+enum DayPart { morning, afternoon, evening, night }
+
+/// 5 to 11 is morning, 12 to 16 afternoon, 17 to 21 evening, the rest night.
+DayPart dayPartOf(int hour) {
+  if (hour >= 5 && hour < 12) return DayPart.morning;
+  if (hour >= 12 && hour < 17) return DayPart.afternoon;
+  if (hour >= 17 && hour < 22) return DayPart.evening;
+  return DayPart.night;
+}
+
+double _heardWeight(ListenEntry entry) =>
+    0.5 + (entry.listened.inSeconds / 180).clamp(0.0, 1.0);
+
+class _Plays {
+  double weight = 0;
+  int count = 0;
+}
+
+/// The songs of [plays] that were played at least [minPlaysForPersonalMix]
+/// times, most listened first.
+List<Track> _rankedByPlays(Map<String, _Plays> plays, Map<String, Track> byId) {
+  final ids = [
+    for (final entry in plays.entries)
+      if (entry.value.count >= minPlaysForPersonalMix) entry.key,
+  ]..sort((a, b) {
+      final byWeight = plays[b]!.weight.compareTo(plays[a]!.weight);
+      return byWeight != 0 ? byWeight : a.compareTo(b);
+    });
+  return [for (final id in ids) byId[id]!];
+}
+
+/// "On repeat": the songs she has played most in the last [onRepeatDays]
+/// days, each at least [minPlaysForPersonalMix] times. Null when fewer than
+/// [minPersonalMixSongs] qualify. No server is asked: these are her own songs.
+DailyMix? planOnRepeat(
+  Taste taste, {
+  required List<ListenEntry> log,
+  required DateTime now,
+}) {
+  final byId = {for (final s in taste.songs) s.track.id: s.track};
+  final plays = <String, _Plays>{};
+  for (final entry in log) {
+    if (!byId.containsKey(entry.trackPath)) continue;
+    if (_ageDays(entry.playedAt, now) > onRepeatDays) continue;
+    final p = plays.putIfAbsent(entry.trackPath, _Plays.new);
+    p.weight += _heardWeight(entry);
+    p.count++;
+  }
+  final ranked = _rankedByPlays(plays, byId);
+  if (ranked.length < minPersonalMixSongs) return null;
+  return DailyMix(
+    id: 'on-repeat',
+    title: 'On repeat',
+    subtitle: 'What you have played the most lately',
+    tracks: ranked.take(personalMixSongs).toList(),
+  );
+}
+
+/// "Throwback": songs she played a lot before the last [onRepeatDays] days
+/// and has not played since. A random set from her [_throwbackPool] best, so
+/// Refresh brings another. Null when fewer than [minPersonalMixSongs] qualify.
+DailyMix? planThrowback(
+  Taste taste, {
+  required List<ListenEntry> log,
+  required DateTime now,
+  Random? random,
+}) {
+  final byId = {for (final s in taste.songs) s.track.id: s.track};
+  final lately = <String>{};
+  final older = <String, _Plays>{};
+  for (final entry in log) {
+    if (!byId.containsKey(entry.trackPath)) continue;
+    if (_ageDays(entry.playedAt, now) <= onRepeatDays) {
+      lately.add(entry.trackPath);
+      continue;
+    }
+    final p = older.putIfAbsent(entry.trackPath, _Plays.new);
+    p.weight += _heardWeight(entry);
+    p.count++;
+  }
+  older.removeWhere((id, _) => lately.contains(id));
+  final ranked = _rankedByPlays(older, byId);
+  if (ranked.length < minPersonalMixSongs) return null;
+  final pool = ranked.take(_throwbackPool).toList()..shuffle(random);
+  return DailyMix(
+    id: 'throwback',
+    title: 'Throwback',
+    subtitle: 'Songs you loved, from a while back',
+    tracks: pool.take(personalMixSongs).toList(),
+  );
+}
+
+/// The mix for her usual hour: when most of her listening in the last
+/// [timeMixWindowDays] days falls in one part of the day (at least
+/// [timeMixMinShare] of it), the songs she plays then, plus what YouTube
+/// Music's radio finds like them. Named "Your evening mix" and so on. Null
+/// without enough listening, without a clear part of the day, or with fewer
+/// than [minPersonalMixSongs] songs in it.
+MixPlan? planTimeMix(
+  Taste taste, {
+  required List<ListenEntry> log,
+  required DateTime now,
+}) {
+  final byId = {for (final s in taste.songs) s.track.id: s};
+  final weight = {for (final part in DayPart.values) part: 0.0};
+  final perPart = {
+    for (final part in DayPart.values) part: <String, _Plays>{},
+  };
+  var total = 0.0;
+  var plays = 0;
+  for (final entry in log) {
+    if (!byId.containsKey(entry.trackPath)) continue;
+    if (_ageDays(entry.playedAt, now) > timeMixWindowDays) continue;
+    final part = dayPartOf(entry.playedAt.toLocal().hour);
+    final w = _heardWeight(entry);
+    weight[part] = weight[part]! + w;
+    total += w;
+    plays++;
+    final p = perPart[part]!.putIfAbsent(entry.trackPath, _Plays.new);
+    p.weight += w;
+    p.count++;
+  }
+  if (plays < minTimeMixPlays || total <= 0) return null;
+
+  var best = DayPart.values.first;
+  for (final part in DayPart.values) {
+    if (weight[part]! > weight[best]!) best = part;
+  }
+  if (weight[best]! / total < timeMixMinShare) return null;
+
+  final inPart = perPart[best]!;
+  final ids = inPart.keys.toList()
+    ..sort((a, b) {
+      final byWeight = inPart[b]!.weight.compareTo(inPart[a]!.weight);
+      return byWeight != 0 ? byWeight : a.compareTo(b);
+    });
+  if (ids.length < minPersonalMixSongs) return null;
+  final songs = [for (final id in ids) byId[id]!];
+  return MixPlan(
+    id: 'time-${best.name}',
+    title: 'Your ${best.name} mix',
+    subtitle: _artistsLine(songs),
+    seeds: [for (final s in songs.take(autoplaySeedCount)) s.track],
+    favourites: [for (final s in songs) s.track],
+  );
 }
